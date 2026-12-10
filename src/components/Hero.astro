@@ -1,92 +1,29 @@
 ---
 /*
-  Hero: identity on the left, a small isometric "network city" on the right.
-  Four buildings stand for the four long-term interests (networking, AI,
-  cybersecurity, research), joined by cables from the networking tower.
-  On scroll a pixel-art walker crosses the street; each building's cable and
-  label light up as the walker passes it (see <style>).
+  Hero: full-screen 3D network (src/scripts/scene.ts). Four clusters, one per
+  long-term interest; scrolling flies the camera from one to the next and the
+  matching chapter caption fades in.
 
-  Geometry: 2:1 isometric. P(u, v, z) maps ground coordinates (0..1 on both
-  edges) plus height z to screen points, so the city is laid out like a site plan.
+  Progressive enhancement: the markup below is a complete static hero (intro +
+  the four chapters as a list). The script adds `.live` only when WebGL works
+  and motion is welcome; only then does the section become a pinned tour.
 */
-const CX = 450, CY = 330, A = 360, H = 180, T = 18;
-type Pt = number[];
-const P = (u: number, v: number, z = 0): Pt => [CX + A * (u - v), CY - H + H * (u + v) - z];
-const f = (n: number) => n.toFixed(1);
-const pts = (...ps: Pt[]) => ps.map((p) => `${f(p[0])},${f(p[1])}`).join(' ');
-const seg = (a: Pt, b: Pt) => `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
-
-const ground = {
-  top: pts(P(0, 0), P(1, 0), P(1, 1), P(0, 1)),
-  right: pts(P(1, 0), P(1, 1), P(1, 1, -T), P(1, 0, -T)),
-  left: pts(P(0, 1), P(1, 1), P(1, 1, -T), P(0, 1, -T)),
-  road: pts(P(0, 0.44), P(1, 0.44), P(1, 0.56), P(0, 0.56)),
-  lane: seg(P(0.01, 0.5), P(0.99, 0.5)),
-};
-
-// A building: footprint (u, v, su, sv), height h. Windows are small quads on its two visible faces.
-const building = (u: number, v: number, su: number, sv: number, h: number, cols = 3, rows = 4) => {
-  const fv = v + sv, su0 = u + su;
-  const win = [];
-  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
-    const [a, b] = [u + (su * (i + 0.25)) / cols, u + (su * (i + 0.75)) / cols];
-    const [c, d] = [v + (sv * (i + 0.25)) / cols, v + (sv * (i + 0.75)) / cols];
-    const [z0, z1] = [(h * (j + 0.3)) / (rows + 0.4), (h * (j + 0.85)) / (rows + 0.4)];
-    win.push(pts(P(a, fv, z0), P(b, fv, z0), P(b, fv, z1), P(a, fv, z1)));
-    win.push(pts(P(su0, c, z0), P(su0, d, z0), P(su0, d, z1), P(su0, c, z1)));
-  }
-  return {
-    top: pts(P(u, v, h), P(su0, v, h), P(su0, fv, h), P(u, fv, h)),
-    front: pts(P(u, fv), P(su0, fv), P(su0, fv, h), P(u, fv, h)),
-    side: pts(P(su0, v), P(su0, fv), P(su0, fv, h), P(su0, v, h)),
-    win,
-    roof: P(u + su / 2, v + sv / 2, h),
-  };
-};
-
-// The four districts, in paint order (back to front). `at` = where along the street the walker passes it.
-const net = building(0.08, 0.1, 0.16, 0.2, 150, 2, 6);
-const sec = building(0.56, 0.1, 0.2, 0.2, 100, 3, 4);
-const ai = building(0.28, 0.64, 0.2, 0.2, 90, 3, 3);
-const res = building(0.74, 0.64, 0.2, 0.22, 66, 0, 0);
-
-const mast = [net.roof[0], net.roof[1] - 46];
-// Research: columns across the front and a pediment, like a faculty building.
-const cols = [0.1, 0.3, 0.5, 0.7, 0.9].map((t) => seg(P(0.74 + 0.2 * t, 0.86), P(0.74 + 0.2 * t, 0.86, 66))).join('');
-const [pa, pb] = [P(0.74, 0.86, 66), P(0.94, 0.86, 66)];
-const pediment = pts(pa, pb, [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2 - 30]);
-// AI: a small graph floating over the roof.
-const g0 = ai.roof;
-const nodes = [[-34, -34], [0, -58], [34, -34], [-16, -84], [18, -100]].map(([dx, dy]) => [g0[0] + dx, g0[1] + dy]);
-const edges = [[0, 1], [1, 2], [1, 3], [3, 4], [1, 4], [0, 3], [2, 4]].map(([a, b]) => seg(nodes[a], nodes[b])).join('');
-// Security: a padlock on the front face.
-const lk = P(0.66, 0.3, 52);
-
-const districts = [
-  { key: 'net', n: '01', name: 'Networking', at: 0.16, wash: 'blue', tip: [mast[0], mast[1] - 22] },
-  { key: 'ai', n: '02', name: 'AI', at: 0.38, wash: 'peach', tip: [nodes[4][0], nodes[4][1] - 18] },
-  { key: 'sec', n: '03', name: 'Cybersecurity', at: 0.66, wash: 'sage', tip: [sec.roof[0], sec.roof[1] - 22] },
-  { key: 'res', n: '04', name: 'Research', at: 0.84, wash: 'sand', tip: [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2 - 48] },
+const chapters = [
+  { n: '01', name: 'Networking', line: 'Linux datacenter networking: eBPF/XDP, overlay networks and container internals.' },
+  { n: '02', name: 'AI', line: 'Large language models in network management, and what it takes to keep them safe.' },
+  { n: '03', name: 'Cybersecurity', line: 'Isolation, policy and safe defaults, from the kernel up.' },
+  { n: '04', name: 'Research', line: "Master's thesis on the safety of LLM-based network management under shared-state dependencies." },
 ];
-// Cables run from the networking mast to each other district's roof.
-const cable = (to: Pt) => `M${f(mast[0])} ${f(mast[1])}Q${f((mast[0] + to[0]) / 2)} ${f(Math.min(mast[1], to[1]) - 50)} ${f(to[0])} ${f(to[1])}`;
-const cables = { ai: cable(nodes[1]), sec: cable(sec.roof), res: cable([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2 - 30]) };
-
-// Pixel-art walker, 8x12 cells. X ink, S skin, A accent jacket, B trousers.
-const sprite = ['..XXXX..', '..XXXX..', '..XSSX..', '...SS...', '.AAAAAA.', 'A.AAAA.A', 'A.AAAA.A', '..AAAA..', '..BBBB..', '..B..B..', '..B..B..', '.XX..XX.'];
-const px = 3;
-const cells = sprite.flatMap((row, y) => [...row].map((c, x) => ({ c, x: x * px, y: y * px })).filter((d) => d.c !== '.'));
-const start = P(0.02, 0.5), end = P(0.98, 0.5);
-const walk = `--dx:${f(end[0] - start[0])}px; --dy:${f(end[1] - start[1])}px`;
-
-// Scroll timing, as % of the hero's pinned scroll. The walker covers 5%..95%.
-const at = (kf: string, a: number, b: number) => `--kf:${kf}; --a:${a}%; --b:${b}%`;
-const pass = (u: number) => 5 + 90 * u;
-const desc = 'A small isometric city: four buildings for networking, AI, cybersecurity and research, joined by network cables from the networking tower, with a pixel-art figure walking down the street.';
 ---
-<section class="hero" aria-labelledby="hero-title">
-  <div class="stage wrap">
-    <div class="copy">
+<section class="hero" data-chapter="0" aria-labelledby="hero-title">
+  <div class="viewport">
+    <canvas class="scene" aria-hidden="true"></canvas>
+
+    <div class="tags" aria-hidden="true">
+      {chapters.map((c) => <span class="tag"><span class="tag-n">{c.n}</span>{c.name}</span>)}
+    </div>
+
+    <div class="wrap intro">
       <p class="label kicker">Mo'men Atoum</p>
       <h1 id="hero-title">
         Network engineer interested in <em>networking, AI, cybersecurity</em> and research.
@@ -98,184 +35,163 @@ const desc = 'A small isometric city: four buildings for networking, AI, cyberse
       </p>
     </div>
 
-    <figure class="diagram">
-      <div class="canvas">
-        <svg viewBox="60 20 800 540" role="img" aria-labelledby="hero-city-t">
-          <title id="hero-city-t">{desc}</title>
+    <ol class="wrap chapters">
+      {chapters.map((c, i) => (
+        <li class="chapter" data-i={i + 1}>
+          <span class="label ch-n">{c.n} / 04</span>
+          <strong class="ch-name">{c.name}</strong>
+          <span class="ch-line">{c.line}</span>
+        </li>
+      ))}
+    </ol>
 
-          <!-- Ground and street -->
-          <polygon class="g-side" points={ground.right} />
-          <polygon class="g-side g-side-l" points={ground.left} />
-          <polygon class="g-top" points={ground.top} />
-          <polygon class="road" points={ground.road} />
-          <path class="lane" d={ground.lane} />
-
-          <!-- Back row: networking tower, security block -->
-          <g data-wash="blue">
-            <polygon class="b-side" points={net.side} /><polygon class="b-front" points={net.front} /><polygon class="b-top" points={net.top} />
-            {net.win.map((w) => <polygon class="win" points={w} />)}
-            <path class="ink" d={seg(net.roof, mast)} />
-            <path class="wave" d={`M${f(mast[0] - 12)} ${f(mast[1] - 6)}a14 14 0 0 1 24 0M${f(mast[0] - 20)} ${f(mast[1] - 12)}a24 24 0 0 1 40 0`} />
-          </g>
-          <g data-wash="sage">
-            <polygon class="b-side" points={sec.side} /><polygon class="b-front" points={sec.front} /><polygon class="b-top" points={sec.top} />
-            {sec.win.map((w) => <polygon class="win" points={w} />)}
-            <g class="lock" transform={`translate(${f(lk[0])} ${f(lk[1])})`}>
-              <path d="M-7 -2v-7a7 7 0 0 1 14 0v7" /><rect x="-11" y="-2" width="22" height="17" rx="2" /><circle cx="0" cy="6" r="2" />
-            </g>
-          </g>
-
-          <!-- Cables from the networking mast; each draws when the walker reaches its district. -->
-          {districts.filter((d) => d.key !== 'net').map((d) => (
-            <g data-wash={d.wash}>
-              <path class="cable scrub" style={at('draw', pass(d.at) - 6, pass(d.at))} pathLength="1" d={cables[d.key as 'ai' | 'sec' | 'res']} />
-              <circle class="pkt scrub" style={at('reveal', pass(d.at), pass(d.at) + 2)} r="3.5">
-                <animateMotion dur="2.6s" repeatCount="indefinite" path={cables[d.key as 'ai' | 'sec' | 'res']} />
-              </circle>
-            </g>
-          ))}
-
-          <!-- Walker on the street: between the back row and the front row. -->
-          <g transform={`translate(${f(start[0] - 12)} ${f(start[1] - 34)})`}>
-            <g class="walker scrub" style={`${at('walk', 5, 95)}; ${walk}`}>
-              {cells.map((d) => <rect class={`px-${d.c}`} x={d.x} y={d.y} width={px} height={px} />)}
-            </g>
-          </g>
-
-          <!-- Front row: AI lab, research faculty -->
-          <g data-wash="peach">
-            <polygon class="b-side" points={ai.side} /><polygon class="b-front" points={ai.front} /><polygon class="b-top" points={ai.top} />
-            {ai.win.map((w) => <polygon class="win" points={w} />)}
-            <path class="ink-fine" d={seg(ai.roof, nodes[0]) + seg(ai.roof, nodes[2])} />
-            <path class="graph" d={edges} />
-            {nodes.map((n) => <circle class="node" cx={f(n[0])} cy={f(n[1])} r="4.5" />)}
-          </g>
-          <g data-wash="sand">
-            <polygon class="b-side" points={res.side} /><polygon class="b-front" points={res.front} /><polygon class="b-top" points={res.top} />
-            <path class="ink" d={cols} />
-            <polygon class="b-front" points={pediment} />
-          </g>
-
-          <!-- District labels, revealed as the walker passes. -->
-          {districts.map((d) => (
-            <g class="tag scrub" style={at('rise', pass(d.at) - 4, pass(d.at) + 2)}>
-              <text class="tag-n" x={f(d.tip[0])} y={f(d.tip[1] - 34)} text-anchor="middle">{d.n}</text>
-              <text class="tag-name" x={f(d.tip[0])} y={f(d.tip[1] - 6)} text-anchor="middle">{d.name}</text>
-            </g>
-          ))}
-
-          <text class="hint scrub" style={at('fadeout', 0, 6)} x={f(start[0] + 40)} y={f(start[1] + 60)}>scroll to walk ↓</text>
-        </svg>
-      </div>
-    </figure>
+    <p class="label hint" aria-hidden="true">Scroll</p>
   </div>
 </section>
 
-<style>
-  .hero {
-    view-timeline: --hero block;
-    --timeline: --fig; /* narrow screens: progress follows the drawing itself */
-  }
-  .stage { display: grid; gap: var(--space-7); padding-block: var(--space-7); }
+<script>
+  const section = document.querySelector<HTMLElement>('.hero')!;
+  const canvas = section.querySelector('canvas')!;
+  const tags = [...section.querySelectorAll<HTMLElement>('.tag')];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // three.js is loaded on demand so the headline paints before the 3D code downloads.
+  import('../scripts/scene').then(({ mountScene }) => {
+    if (!mountScene(section, canvas, tags)) section.classList.add('no-webgl');
+    else if (!reduce) section.classList.add('live');
+  });
+</script>
 
-  /* Copy */
-  .kicker { display: flex; align-items: center; gap: var(--space-4); margin: 0 0 var(--space-5); color: var(--color-accent); }
-  .kicker::after { content: ""; width: var(--space-8); border-top: var(--stroke-hairline) solid var(--color-accent); }
-  h1 { font-size: var(--text-hero); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
-  h1 em { color: var(--color-accent); }
-  .sub { margin: var(--space-5) 0 0; max-width: var(--measure); color: var(--color-graphite); }
-  .cta { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: var(--space-7) 0 0; }
+<style>
+  /* ---------- Static layout (default, reduced motion, no WebGL) ---------- */
+  .hero {
+    --p: 0;
+    position: relative;
+    background: var(--color-stage);
+    color: var(--color-on-stage);
+  }
+  .viewport {
+    position: relative;
+    min-height: calc(100svh - var(--nav-height));
+    display: grid;
+    align-content: end;
+    gap: var(--space-8);
+    padding-block: var(--space-9) var(--space-8);
+    overflow: hidden;
+  }
+  .scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .no-webgl .scene { display: none; }
+  /* Scrim: keeps text contrast steady over bright particles. */
+  .viewport::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(to top, var(--color-stage) 0%, color-mix(in srgb, var(--color-stage) 70%, transparent) 30%, transparent 65%);
+  }
+  .intro, .chapters { position: relative; z-index: 1; width: 100%; }
+
+  .kicker { display: flex; align-items: center; gap: var(--space-4); margin: 0 0 var(--space-5); color: var(--color-accent-on-stage); }
+  .kicker::after { content: ""; width: var(--space-8); border-top: var(--stroke-hairline) solid var(--color-accent-on-stage); }
+  h1 {
+    max-width: 17ch;
+    font-size: var(--text-display);
+    line-height: var(--leading-tight);
+    letter-spacing: var(--tracking-display);
+  }
+  h1 em { color: var(--color-accent-on-stage); }
+  .sub { margin: var(--space-5) 0 0; max-width: var(--measure); font-size: var(--text-lg); color: var(--color-on-stage-muted); }
+  .cta { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: var(--space-6) 0 0; }
   .btn {
     display: inline-flex;
     gap: var(--space-2);
     padding: var(--space-3) var(--space-5);
-    border: var(--stroke-hairline) solid var(--color-ink);
+    border: var(--stroke-hairline) solid var(--color-on-stage);
     border-radius: var(--radius-sm);
     font-family: var(--font-label);
     font-size: var(--text-sm);
     text-decoration: none;
     transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
   }
-  .btn-primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
-  .btn-primary:hover { background: var(--color-ink); border-color: var(--color-ink); }
-  .btn-ghost { color: var(--color-ink); }
-  .btn-ghost:hover { background: var(--color-ink); color: var(--color-paper); }
+  .btn-primary { background: var(--color-accent-on-stage); border-color: var(--color-accent-on-stage); color: var(--color-stage); }
+  .btn-primary:hover { background: var(--color-on-stage); border-color: var(--color-on-stage); }
+  .btn-ghost { color: var(--color-on-stage); }
+  .btn-ghost:hover { background: var(--color-on-stage); color: var(--color-stage); }
+  .btn:focus-visible { outline-color: var(--color-accent-on-stage); }
 
-  /* Drawing */
-  .diagram { margin: 0; }
-  .canvas { view-timeline: --fig block; }
-  .canvas svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chapters { margin: 0; list-style: none; display: grid; gap: var(--space-6); }
+  @media (min-width: 48rem) { .chapters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .chapter { display: grid; gap: var(--space-2); border-top: var(--stroke-hairline) solid var(--color-on-stage-muted); padding-top: var(--space-4); }
+  .ch-n { color: var(--color-accent-on-stage); }
+  .ch-name { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .ch-line { max-width: 44ch; color: var(--color-on-stage-muted); }
 
-  [data-wash="sand"]  { --wash: var(--wash-sand);  --wash-ink: var(--wash-sand-ink); }
-  [data-wash="sage"]  { --wash: var(--wash-sage);  --wash-ink: var(--wash-sage-ink); }
-  [data-wash="blue"]  { --wash: var(--wash-blue);  --wash-ink: var(--wash-blue-ink); }
-  [data-wash="peach"] { --wash: var(--wash-peach); --wash-ink: var(--wash-peach-ink); }
+  .tags, .hint { display: none; }
 
-  polygon, path, rect { stroke-linejoin: round; stroke-linecap: round; }
-  .g-top { fill: var(--color-paper-deep); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
-  .g-side { fill: var(--wash-sand); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
-  .g-side-l { fill: var(--color-paper-deep); }
-  .road { fill: var(--color-paper); stroke: var(--color-line); stroke-width: var(--stroke-hairline); }
-  .lane { stroke: var(--color-line); stroke-width: var(--stroke-hairline); stroke-dasharray: 6 6; fill: none; }
-
-  .b-top { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
-  .b-front { fill: var(--wash); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
-  .b-side { fill: var(--wash-ink); fill-opacity: 0.45; stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
-  .win { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: 0.8; }
-  .ink { stroke: var(--color-ink); stroke-width: var(--stroke-diagram); fill: none; }
-  .ink-fine { stroke: var(--color-line); stroke-width: var(--stroke-hairline); stroke-dasharray: 2 3; fill: none; }
-  .wave { stroke: var(--wash-ink); stroke-width: 1.6; fill: none; }
-  .graph { stroke: var(--wash-ink); stroke-width: 1.4; fill: none; }
-  .node { fill: var(--color-paper); stroke: var(--wash-ink); stroke-width: 1.6; }
-  .lock path, .lock rect { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: 1.4; }
-  .lock path { fill: none; }
-  .lock circle { fill: var(--color-ink); }
-
-  .cable { fill: none; stroke: var(--wash-ink); stroke-width: 1.8; stroke-dasharray: 1; }
-  .pkt { fill: var(--color-accent); }
-
-  .px-X { fill: var(--color-ink); }
-  .px-S { fill: var(--wash-peach); }
-  .px-A { fill: var(--color-accent); }
-  .px-B { fill: var(--wash-blue-ink); }
-
-  .tag-n { font-family: var(--font-label); font-size: 13px; letter-spacing: 0.14em; fill: var(--color-accent); }
-  .tag-name { font-family: var(--font-hand); font-size: 32px; font-weight: 500; fill: var(--color-ink); }
-  .hint { display: none; font-family: var(--font-hand); font-size: 24px; fill: var(--color-graphite); }
-
-  @media (max-width: 63.99rem) {
-    .tag-name { font-size: 44px; }
-    .tag-n { font-size: 18px; }
+  /* ---------- Live tour (WebGL + motion allowed) ---------- */
+  .live { height: var(--hero-scroll); }
+  .live .viewport {
+    position: sticky;
+    top: var(--nav-height);
+    height: calc(100svh - var(--nav-height));
+    min-height: 0;
+    padding: 0;
   }
-  @media (min-width: 64rem) {
-    .stage { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: var(--space-6); }
-    .canvas svg { max-height: calc(100svh - var(--nav-height) - var(--space-7)); }
+  /* Intro fades and lifts away over the first ~8% of the tour. */
+  .live .intro {
+    position: absolute;
+    inset: auto 0 var(--space-8);
+    opacity: clamp(0, calc(1 - (var(--p) - 0.04) * 14), 1);
+    transform: translateY(calc(var(--p) * -400px));
   }
+  .live .intro { pointer-events: auto; }
+  .live[data-chapter]:not([data-chapter="0"]) .intro { pointer-events: none; visibility: hidden; }
 
-  /* Packets ride the cables only when motion is welcome. */
-  @media (prefers-reduced-motion: reduce) { .pkt { display: none; } }
-
-  /* Scroll-driven motion with CSS scroll timelines, no JS. Every .scrub element
-     names its keyframes (--kf) and its slice of the scroll (--a to --b).
-     Without support, or with reduced motion, nothing here applies and the
-     city shows complete, with the walker at the start of the street. */
-  @supports (animation-timeline: view()) {
-    @media (prefers-reduced-motion: no-preference) {
-      @media (min-width: 64rem) {
-        .hero { height: var(--hero-scroll); --timeline: --hero; }
-        .stage { position: sticky; top: var(--nav-height); min-height: calc(100svh - var(--nav-height)); }
-      }
-      .scrub {
-        animation: var(--kf) linear both;
-        animation-timeline: var(--timeline);
-        animation-range: contain var(--a) contain var(--b);
-      }
-      .hint { display: inline; }
-    }
+  .live .chapters { position: absolute; inset: auto 0 var(--space-8); display: block; }
+  .live .chapter {
+    position: absolute;
+    inset: auto var(--gutter) 0;
+    border: 0;
+    padding: 0;
+    opacity: 0;
+    transform: translateY(var(--space-5));
+    transition: opacity 600ms var(--ease-out), transform 600ms var(--ease-out);
   }
-  @keyframes walk    { to { transform: translate(var(--dx), var(--dy)); } }
-  @keyframes draw    { from { stroke-dashoffset: 1; } }
-  @keyframes reveal  { from { opacity: 0; } }
-  @keyframes rise    { from { opacity: 0; transform: translateY(10px); } }
-  @keyframes fadeout { to { opacity: 0; } }
+  .live[data-chapter="1"] .chapter[data-i="1"],
+  .live[data-chapter="2"] .chapter[data-i="2"],
+  .live[data-chapter="3"] .chapter[data-i="3"],
+  .live[data-chapter="4"] .chapter[data-i="4"] { opacity: 1; transform: none; }
+  .live .ch-name { font-size: var(--text-display); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
+  .live .ch-line { font-size: var(--text-lg); }
+
+  .live .tags { display: block; position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+  .tag {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: inline-flex;
+    gap: var(--space-2);
+    translate: -50% -100%;
+    font-family: var(--font-label);
+    font-size: var(--text-xs);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--color-on-stage);
+    white-space: nowrap;
+    opacity: 0;
+  }
+  .tag-n { color: var(--color-accent-on-stage); }
+  /* Phones: the intro fills the screen, so cluster tags wait until the tour starts. */
+  @media (max-width: 47.99rem) { .live[data-chapter="0"] .tags, .live .hint { display: none; } }
+
+  .live .hint {
+    display: block;
+    position: absolute;
+    right: var(--gutter);
+    bottom: var(--space-8);
+    z-index: 1;
+    margin: 0;
+    color: var(--color-on-stage-muted);
+    opacity: clamp(0, calc(1 - var(--p) * 20), 1);
+  }
+  .live .hint::after { content: ""; display: block; width: 1px; height: var(--space-7); margin: var(--space-3) auto 0; background: var(--color-on-stage-muted); }
 </style>

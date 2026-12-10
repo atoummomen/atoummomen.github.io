@@ -15,6 +15,12 @@
   --color-accent: #a54a28;     /* the one accent: links, CTA, packet, focus. 5.6:1 on paper */
   --color-on-accent: #fbf8f2;
 
+  /* Stage: the dark ground of the 3D hero. Same terracotta, lifted for dark. */
+  --color-stage: #0f141b;
+  --color-on-stage: #efe9dd;        /* 15.9:1 on stage */
+  --color-on-stage-muted: #a59f92;  /* 7.4:1 on stage */
+  --color-accent-on-stage: #e88a5c; /* 6.9:1 on stage */
+
   /* Paper grain: tiled fractal noise, tinted brown, ~10% alpha. */
   --texture-paper: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .32  0 0 0 0 .27  0 0 0 0 .2  .16 0 0 0 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
 
@@ -32,7 +38,6 @@
   --font-display: "Newsreader Variable", "Newsreader", Georgia, serif;
   --font-text: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
   --font-label: "Instrument Sans Variable", "Instrument Sans", "Helvetica Neue", sans-serif;
-  --font-hand: "Caveat Variable", "Caveat", cursive; /* annotations on drawings only */
 
   --text-xs: 0.8125rem;  /* 13px labels */
   --text-sm: 0.9375rem;  /* 15px nav, captions */
@@ -73,7 +78,8 @@
   /* Motion */
   --duration-fast: 160ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --hero-scroll: 260svh; /* scroll distance the hero stays pinned while the stack opens */
+  --hero-scroll: 520svh; /* scroll distance the hero stays pinned for the camera tour */
+  --text-display: clamp(2.75rem, 1rem + 4.6vw, 5.75rem); /* 44 → 92px, hero and chapter names */
 }
 
 @media (prefers-reduced-motion: reduce) {
