@@ -1,59 +1,95 @@
 ---
 /*
-  Hero: identity on the left, an isometric stack of the four layers the
-  projects work in, bottom to top: Linux kernel (XDP), namespaces (container
-  runtime), overlay (manual IaaS), agent (NetDoctor-MCP). Annotation text uses
-  only facts from those repos. On scroll the stack opens (see <style>).
+  Hero: identity on the left, a small isometric "network city" on the right.
+  Four buildings stand for the four long-term interests (networking, AI,
+  cybersecurity, research), joined by cables from the networking tower.
+  On scroll a pixel-art walker crosses the street; each building's cable and
+  label light up as the walker passes it (see <style>).
 
-  Geometry: 2:1 isometric. Each plate is drawn around local y = 0 and placed by
-  an outer translate. P(u, v) maps plate coordinates (0..1 on both edges) to
-  screen points, so glyphs can be laid out on the plate like on a floor plan.
+  Geometry: 2:1 isometric. P(u, v, z) maps ground coordinates (0..1 on both
+  edges) plus height z to screen points, so the city is laid out like a site plan.
 */
-const CX = 260, A = 200, H = 100, T = 14;
-const P = (u: number, v: number, lift = 0) => [CX + A * (u - v), -H + H * (u + v) - lift];
-const pts = (...ps: number[][]) => ps.map((p) => p.map((n) => n.toFixed(1)).join(',')).join(' ');
+const CX = 450, CY = 330, A = 360, H = 180, T = 18;
+type Pt = number[];
+const P = (u: number, v: number, z = 0): Pt => [CX + A * (u - v), CY - H + H * (u + v) - z];
+const f = (n: number) => n.toFixed(1);
+const pts = (...ps: Pt[]) => ps.map((p) => `${f(p[0])},${f(p[1])}`).join(' ');
+const seg = (a: Pt, b: Pt) => `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
 
-// Box standing on the plate: footprint (u, v, su, sv), height h. Returns its three visible faces.
-const box = (u: number, v: number, su: number, sv: number, h: number) => ({
-  top: pts(P(u, v, h), P(u + su, v, h), P(u + su, v + sv, h), P(u, v + sv, h)),
-  left: pts(P(u, v + sv), P(u + su, v + sv), P(u + su, v + sv, h), P(u, v + sv, h)),
-  right: pts(P(u + su, v), P(u + su, v + sv), P(u + su, v + sv, h), P(u + su, v, h)),
-});
-// Maps text onto the plate's top face, running along the u edge.
-const onPlate = (u: number, v: number) => {
-  const [x, y] = P(u, v);
-  return `matrix(0.894 0.447 -0.894 0.447 ${x.toFixed(1)} ${y.toFixed(1)})`;
+const ground = {
+  top: pts(P(0, 0), P(1, 0), P(1, 1), P(0, 1)),
+  right: pts(P(1, 0), P(1, 1), P(1, 1, -T), P(1, 0, -T)),
+  left: pts(P(0, 1), P(1, 1), P(1, 1, -T), P(0, 1, -T)),
+  road: pts(P(0, 0.44), P(1, 0.44), P(1, 0.56), P(0, 0.56)),
+  lane: seg(P(0.01, 0.5), P(0.99, 0.5)),
 };
-const line = (a: number[], b: number[]) => `M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
 
-const grid = [0.2, 0.4, 0.6, 0.8].flatMap((t) => [line(P(t, 0), P(t, 1)), line(P(0, t), P(1, t))]);
-const containers = [0.1, 0.36, 0.62].map((u) => ({ box: box(u, 0.14, 0.17, 0.17, 24), veth: line(P(u + 0.085, 0.31), P(u + 0.085, 0.56)) }));
-const hostA = box(0.12, 0.2, 0.22, 0.22, 22), hostB = box(0.64, 0.2, 0.22, 0.22, 22);
-const [ax, ay] = P(0.23, 0.31, 22), [bx, by] = P(0.75, 0.31, 22);
-const tunnel = `M${ax.toFixed(1)} ${ay.toFixed(1)} Q${((ax + bx) / 2).toFixed(1)} ${(Math.min(ay, by) - 70).toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`;
-const server = box(0.1, 0.3, 0.26, 0.26, 32);
-const tools = [0.1, 0.38, 0.66].map((v) => ({ tile: box(0.64, v, 0.22, 0.18, 5), link: line(P(0.36, 0.43, 16), P(0.64, v + 0.09, 5)) }));
+// A building: footprint (u, v, su, sv), height h. Windows are small quads on its two visible faces.
+const building = (u: number, v: number, su: number, sv: number, h: number, cols = 3, rows = 4) => {
+  const fv = v + sv, su0 = u + su;
+  const win = [];
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    const [a, b] = [u + (su * (i + 0.25)) / cols, u + (su * (i + 0.75)) / cols];
+    const [c, d] = [v + (sv * (i + 0.25)) / cols, v + (sv * (i + 0.75)) / cols];
+    const [z0, z1] = [(h * (j + 0.3)) / (rows + 0.4), (h * (j + 0.85)) / (rows + 0.4)];
+    win.push(pts(P(a, fv, z0), P(b, fv, z0), P(b, fv, z1), P(a, fv, z1)));
+    win.push(pts(P(su0, c, z0), P(su0, d, z0), P(su0, d, z1), P(su0, c, z1)));
+  }
+  return {
+    top: pts(P(u, v, h), P(su0, v, h), P(su0, fv, h), P(u, fv, h)),
+    front: pts(P(u, fv), P(su0, fv), P(su0, fv, h), P(u, fv, h)),
+    side: pts(P(su0, v), P(su0, fv), P(su0, fv, h), P(su0, v, h)),
+    win,
+    roof: P(u + su / 2, v + sv / 2, h),
+  };
+};
 
-// Plate placement: open (exploded) y, and the offset that collapses it into a tight stack.
-const layers = [
-  { key: 'agent', y: 120, collapse: 189, wash: 'peach', label: 'AGENT · MCP',
-    title: 'Diagnostics agent', lines: ['NetDoctor-MCP, read-only tools:', 'ping_hosts, dns_compare, wifi_status'] },
-  { key: 'overlay', y: 270, collapse: 63, wash: 'blue', label: 'OVERLAY · OVS · VXLAN',
-    title: 'Overlay network', lines: ['Open vSwitch bridges, VXLAN tunnels,', 'namespaces, iptables NAT'] },
-  { key: 'ns', y: 420, collapse: -63, wash: 'sage', label: 'NAMESPACES · veth · br0',
-    title: 'Container internals', lines: ['PID NET MNT UTS IPC via unshare,', 'veth pair into bridge br0'] },
-  { key: 'kernel', y: 570, collapse: -189, wash: 'sand', label: 'LINUX KERNEL · eBPF/XDP',
-    title: 'Kernel fast path', lines: ['XDP VLAN policy filter: pass or', 'drop before the bridge sees it'] },
+// The four districts, in paint order (back to front). `at` = where along the street the walker passes it.
+const net = building(0.08, 0.1, 0.16, 0.2, 150, 2, 6);
+const sec = building(0.56, 0.1, 0.2, 0.2, 100, 3, 4);
+const ai = building(0.28, 0.64, 0.2, 0.2, 90, 3, 3);
+const res = building(0.74, 0.64, 0.2, 0.22, 66, 0, 0);
+
+const mast = [net.roof[0], net.roof[1] - 46];
+// Research: columns across the front and a pediment, like a faculty building.
+const cols = [0.1, 0.3, 0.5, 0.7, 0.9].map((t) => seg(P(0.74 + 0.2 * t, 0.86), P(0.74 + 0.2 * t, 0.86, 66))).join('');
+const [pa, pb] = [P(0.74, 0.86, 66), P(0.94, 0.86, 66)];
+const pediment = pts(pa, pb, [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2 - 30]);
+// AI: a small graph floating over the roof.
+const g0 = ai.roof;
+const nodes = [[-34, -34], [0, -58], [34, -34], [-16, -84], [18, -100]].map(([dx, dy]) => [g0[0] + dx, g0[1] + dy]);
+const edges = [[0, 1], [1, 2], [1, 3], [3, 4], [1, 4], [0, 3], [2, 4]].map(([a, b]) => seg(nodes[a], nodes[b])).join('');
+// Security: a padlock on the front face.
+const lk = P(0.66, 0.3, 52);
+
+const districts = [
+  { key: 'net', n: '01', name: 'Networking', at: 0.16, wash: 'blue', tip: [mast[0], mast[1] - 22] },
+  { key: 'ai', n: '02', name: 'AI', at: 0.38, wash: 'peach', tip: [nodes[4][0], nodes[4][1] - 18] },
+  { key: 'sec', n: '03', name: 'Cybersecurity', at: 0.66, wash: 'sage', tip: [sec.roof[0], sec.roof[1] - 22] },
+  { key: 'res', n: '04', name: 'Research', at: 0.84, wash: 'sand', tip: [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2 - 48] },
 ];
-const desc = 'Four stacked layers: Linux kernel with an eBPF/XDP VLAN policy filter; namespaces with containers joined by veth to bridge br0; an overlay of Open vSwitch and VXLAN tunnels between hosts; and NetDoctor-MCP, a read-only diagnostics agent.';
+// Cables run from the networking mast to each other district's roof.
+const cable = (to: Pt) => `M${f(mast[0])} ${f(mast[1])}Q${f((mast[0] + to[0]) / 2)} ${f(Math.min(mast[1], to[1]) - 50)} ${f(to[0])} ${f(to[1])}`;
+const cables = { ai: cable(nodes[1]), sec: cable(sec.roof), res: cable([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2 - 30]) };
+
+// Pixel-art walker, 8x12 cells. X ink, S skin, A accent jacket, B trousers.
+const sprite = ['..XXXX..', '..XXXX..', '..XSSX..', '...SS...', '.AAAAAA.', 'A.AAAA.A', 'A.AAAA.A', '..AAAA..', '..BBBB..', '..B..B..', '..B..B..', '.XX..XX.'];
+const px = 3;
+const cells = sprite.flatMap((row, y) => [...row].map((c, x) => ({ c, x: x * px, y: y * px })).filter((d) => d.c !== '.'));
+const start = P(0.02, 0.5), end = P(0.98, 0.5);
+const walk = `--dx:${f(end[0] - start[0])}px; --dy:${f(end[1] - start[1])}px`;
+
+// Scroll timing, as % of the hero's pinned scroll. The walker covers 5%..95%.
+const at = (kf: string, a: number, b: number) => `--kf:${kf}; --a:${a}%; --b:${b}%`;
+const pass = (u: number) => 5 + 90 * u;
+const desc = 'A small isometric city: four buildings for networking, AI, cybersecurity and research, joined by network cables from the networking tower, with a pixel-art figure walking down the street.';
 ---
 <section class="hero" aria-labelledby="hero-title">
   <div class="stage wrap">
     <div class="copy">
       <p class="label kicker">Mo'men Atoum</p>
       <h1 id="hero-title">
-        Network engineer focused on <em>Linux datacenter networking</em>:
-        <span class="tail">eBPF/XDP, overlay networks and container internals.</span>
+        Network engineer interested in <em>networking, AI, cybersecurity</em> and research.
       </h1>
       <p class="sub">Master's student, ICT and Internet Engineering, University of Rome Tor Vergata.</p>
       <p class="cta">
@@ -63,65 +99,74 @@ const desc = 'Four stacked layers: Linux kernel with an eBPF/XDP VLAN policy fil
     </div>
 
     <figure class="diagram">
-      <svg viewBox="30 0 750 700" role="img" aria-labelledby="hero-stack-t">
-        <title id="hero-stack-t">{desc}</title>
+      <div class="canvas">
+        <svg viewBox="60 20 800 540" role="img" aria-labelledby="hero-city-t">
+          <title id="hero-city-t">{desc}</title>
 
-        <!-- Drafting guides between the plates; they appear once the stack is open. -->
-        <g class="guides">
-          <path d={`M60 120 V570 M460 120 V570 M${CX} 220 V670`} />
-        </g>
+          <!-- Ground and street -->
+          <polygon class="g-side" points={ground.right} />
+          <polygon class="g-side g-side-l" points={ground.left} />
+          <polygon class="g-top" points={ground.top} />
+          <polygon class="road" points={ground.road} />
+          <path class="lane" d={ground.lane} />
 
-        {/* Painted bottom-up so each upper plate covers the one below it. */}
-        {[...layers].reverse().map((l, i) => (
-          <g transform={`translate(0 ${l.y})`}>
-            <g class="layer" data-wash={l.wash} style={`--collapse:${l.collapse}px; --i:${i}`}>
-              <polygon class="side" points={pts(P(1, 0), P(1, 1), P(1, 1, -T), P(1, 0, -T))} />
-              <polygon class="side side-l" points={pts(P(0, 1), P(1, 1), P(1, 1, -T), P(0, 1, -T))} />
-              <polygon class="face" points={pts(P(0, 0), P(1, 0), P(1, 1), P(0, 1))} />
-
-              {l.key === 'kernel' && <path class="fine" d={grid.join(' ')} />}
-              {l.key === 'ns' && <>
-                <polygon class="obj" points={box(0.08, 0.56, 0.76, 0.1, 8).left} />
-                <polygon class="obj" points={box(0.08, 0.56, 0.76, 0.1, 8).right} />
-                <polygon class="obj obj-top" points={box(0.08, 0.56, 0.76, 0.1, 8).top} />
-                {containers.map((c) => <>
-                  <path class="wire" d={c.veth} />
-                  <polygon class="obj" points={c.box.left} /><polygon class="obj" points={c.box.right} /><polygon class="obj obj-top" points={c.box.top} />
-                </>)}
-              </>}
-              {l.key === 'overlay' && <>
-                {[hostA, hostB].map((b) => <>
-                  <polygon class="obj" points={b.left} /><polygon class="obj" points={b.right} /><polygon class="obj obj-top" points={b.top} />
-                </>)}
-                <path class="tunnel" d={tunnel} />
-              </>}
-              {l.key === 'agent' && <>
-                {tools.map((t) => <>
-                  <path class="wire" d={t.link} />
-                  <polygon class="obj" points={t.tile.left} /><polygon class="obj" points={t.tile.right} /><polygon class="obj obj-top" points={t.tile.top} />
-                </>)}
-                <polygon class="obj" points={server.left} /><polygon class="obj" points={server.right} /><polygon class="obj obj-top" points={server.top} />
-              </>}
-
-              <text class="plate-label" transform={onPlate(0.06, 0.93)}>{l.label}</text>
-
-              <g class="anno">
-                <path class="leader" d="M468 0 H512" /><circle class="pin" cx="468" cy="0" r="3" />
-                <text class="anno-title" x="522" y="-6">{l.title}</text>
-                {l.lines.map((t, j) => <text class="anno-line" x="522" y={18 + j * 20}>{t}</text>)}
-              </g>
+          <!-- Back row: networking tower, security block -->
+          <g data-wash="blue">
+            <polygon class="b-side" points={net.side} /><polygon class="b-front" points={net.front} /><polygon class="b-top" points={net.top} />
+            {net.win.map((w) => <polygon class="win" points={w} />)}
+            <path class="ink" d={seg(net.roof, mast)} />
+            <path class="wave" d={`M${f(mast[0] - 12)} ${f(mast[1] - 6)}a14 14 0 0 1 24 0M${f(mast[0] - 20)} ${f(mast[1] - 12)}a24 24 0 0 1 40 0`} />
+          </g>
+          <g data-wash="sage">
+            <polygon class="b-side" points={sec.side} /><polygon class="b-front" points={sec.front} /><polygon class="b-top" points={sec.top} />
+            {sec.win.map((w) => <polygon class="win" points={w} />)}
+            <g class="lock" transform={`translate(${f(lk[0])} ${f(lk[1])})`}>
+              <path d="M-7 -2v-7a7 7 0 0 1 14 0v7" /><rect x="-11" y="-2" width="22" height="17" rx="2" /><circle cx="0" cy="6" r="2" />
             </g>
           </g>
-        ))}
 
-        <!-- One packet travelling down the stack: agent to kernel. -->
-        <circle class="packet" cx={CX} cy="120" r="7" />
-      </svg>
+          <!-- Cables from the networking mast; each draws when the walker reaches its district. -->
+          {districts.filter((d) => d.key !== 'net').map((d) => (
+            <g data-wash={d.wash}>
+              <path class="cable scrub" style={at('draw', pass(d.at) - 6, pass(d.at))} pathLength="1" d={cables[d.key as 'ai' | 'sec' | 'res']} />
+              <circle class="pkt scrub" style={at('reveal', pass(d.at), pass(d.at) + 2)} r="3.5">
+                <animateMotion dur="2.6s" repeatCount="indefinite" path={cables[d.key as 'ai' | 'sec' | 'res']} />
+              </circle>
+            </g>
+          ))}
 
-      <!-- Narrow screens: the annotations move out of the drawing into a list. -->
-      <ol class="legend">
-        {layers.map((l) => <li data-wash={l.wash}><strong>{l.title}</strong> {l.lines.join(' ')}</li>)}
-      </ol>
+          <!-- Walker on the street: between the back row and the front row. -->
+          <g transform={`translate(${f(start[0] - 12)} ${f(start[1] - 34)})`}>
+            <g class="walker scrub" style={`${at('walk', 5, 95)}; ${walk}`}>
+              {cells.map((d) => <rect class={`px-${d.c}`} x={d.x} y={d.y} width={px} height={px} />)}
+            </g>
+          </g>
+
+          <!-- Front row: AI lab, research faculty -->
+          <g data-wash="peach">
+            <polygon class="b-side" points={ai.side} /><polygon class="b-front" points={ai.front} /><polygon class="b-top" points={ai.top} />
+            {ai.win.map((w) => <polygon class="win" points={w} />)}
+            <path class="ink-fine" d={seg(ai.roof, nodes[0]) + seg(ai.roof, nodes[2])} />
+            <path class="graph" d={edges} />
+            {nodes.map((n) => <circle class="node" cx={f(n[0])} cy={f(n[1])} r="4.5" />)}
+          </g>
+          <g data-wash="sand">
+            <polygon class="b-side" points={res.side} /><polygon class="b-front" points={res.front} /><polygon class="b-top" points={res.top} />
+            <path class="ink" d={cols} />
+            <polygon class="b-front" points={pediment} />
+          </g>
+
+          <!-- District labels, revealed as the walker passes. -->
+          {districts.map((d) => (
+            <g class="tag scrub" style={at('rise', pass(d.at) - 4, pass(d.at) + 2)}>
+              <text class="tag-n" x={f(d.tip[0])} y={f(d.tip[1] - 34)} text-anchor="middle">{d.n}</text>
+              <text class="tag-name" x={f(d.tip[0])} y={f(d.tip[1] - 6)} text-anchor="middle">{d.name}</text>
+            </g>
+          ))}
+
+          <text class="hint scrub" style={at('fadeout', 0, 6)} x={f(start[0] + 40)} y={f(start[1] + 60)}>scroll to walk ↓</text>
+        </svg>
+      </div>
     </figure>
   </div>
 </section>
@@ -129,43 +174,16 @@ const desc = 'Four stacked layers: Linux kernel with an eBPF/XDP VLAN policy fil
 <style>
   .hero {
     view-timeline: --hero block;
-    --timeline: --fig; /* narrow screens: progress follows the figure itself */
+    --timeline: --fig; /* narrow screens: progress follows the drawing itself */
   }
-  .stage {
-    display: grid;
-    gap: var(--space-7);
-    padding-block: var(--space-8);
-  }
+  .stage { display: grid; gap: var(--space-7); padding-block: var(--space-7); }
 
   /* Copy */
-  .kicker {
-    display: flex;
-    align-items: center;
-    gap: var(--space-4);
-    margin: 0 0 var(--space-5);
-    color: var(--color-accent);
-  }
+  .kicker { display: flex; align-items: center; gap: var(--space-4); margin: 0 0 var(--space-5); color: var(--color-accent); }
   .kicker::after { content: ""; width: var(--space-8); border-top: var(--stroke-hairline) solid var(--color-accent); }
-  h1 {
-    font-size: var(--text-hero);
-    line-height: var(--leading-tight);
-    letter-spacing: var(--tracking-display);
-  }
+  h1 { font-size: var(--text-hero); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
   h1 em { color: var(--color-accent); }
-  .tail {
-    display: block;
-    margin-top: var(--space-4);
-    font-size: var(--text-lg);
-    line-height: var(--leading-text);
-    letter-spacing: 0;
-    color: var(--color-graphite);
-  }
-  .sub {
-    margin: var(--space-5) 0 0;
-    max-width: var(--measure);
-    font-size: var(--text-md);
-    color: var(--color-graphite);
-  }
+  .sub { margin: var(--space-5) 0 0; max-width: var(--measure); color: var(--color-graphite); }
   .cta { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: var(--space-7) 0 0; }
   .btn {
     display: inline-flex;
@@ -183,70 +201,81 @@ const desc = 'Four stacked layers: Linux kernel with an eBPF/XDP VLAN policy fil
   .btn-ghost { color: var(--color-ink); }
   .btn-ghost:hover { background: var(--color-ink); color: var(--color-paper); }
 
-  /* Figure */
-  .diagram { margin: 0; view-timeline: --fig block; }
-  .diagram svg { display: block; width: 100%; height: auto; overflow: visible; }
+  /* Drawing */
+  .diagram { margin: 0; }
+  .canvas { view-timeline: --fig block; }
+  .canvas svg { display: block; width: 100%; height: auto; overflow: visible; }
 
-  /* Plate washes: each layer gets one pastel fill and its matching darker stroke. */
   [data-wash="sand"]  { --wash: var(--wash-sand);  --wash-ink: var(--wash-sand-ink); }
   [data-wash="sage"]  { --wash: var(--wash-sage);  --wash-ink: var(--wash-sage-ink); }
   [data-wash="blue"]  { --wash: var(--wash-blue);  --wash-ink: var(--wash-blue-ink); }
   [data-wash="peach"] { --wash: var(--wash-peach); --wash-ink: var(--wash-peach-ink); }
 
-  .face { fill: var(--wash); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); stroke-linejoin: round; }
-  .side { fill: var(--wash-ink); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); stroke-linejoin: round; opacity: 0.55; }
-  .side-l { opacity: 0.35; }
-  .fine { stroke: var(--wash-ink); stroke-width: var(--stroke-hairline); opacity: 0.6; }
-  .obj { fill: var(--color-paper-deep); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); stroke-linejoin: round; }
-  .obj-top { fill: var(--color-paper); }
-  .wire { stroke: var(--color-ink); stroke-width: var(--stroke-hairline); fill: none; }
-  .tunnel { stroke: var(--wash-ink); stroke-width: 2; stroke-dasharray: 5 5; fill: none; }
-  .guides path { stroke: var(--color-line); stroke-width: var(--stroke-hairline); stroke-dasharray: 3 5; fill: none; }
-  .packet { fill: var(--color-accent); stroke: var(--color-paper); stroke-width: 3; }
+  polygon, path, rect { stroke-linejoin: round; stroke-linecap: round; }
+  .g-top { fill: var(--color-paper-deep); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .g-side { fill: var(--wash-sand); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .g-side-l { fill: var(--color-paper-deep); }
+  .road { fill: var(--color-paper); stroke: var(--color-line); stroke-width: var(--stroke-hairline); }
+  .lane { stroke: var(--color-line); stroke-width: var(--stroke-hairline); stroke-dasharray: 6 6; fill: none; }
 
-  .plate-label { font-family: var(--font-label); font-size: 13px; letter-spacing: 0.12em; fill: var(--color-ink); }
-  .leader { stroke: var(--color-line); stroke-width: var(--stroke-hairline); }
-  .pin { fill: var(--color-ink); }
-  .anno-title { font-family: var(--font-display); font-style: italic; font-size: 24px; fill: var(--color-ink); }
-  .anno-line { font-family: var(--font-label); font-size: 16px; fill: var(--color-graphite); }
+  .b-top { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .b-front { fill: var(--wash); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .b-side { fill: var(--wash-ink); fill-opacity: 0.45; stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .win { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: 0.8; }
+  .ink { stroke: var(--color-ink); stroke-width: var(--stroke-diagram); fill: none; }
+  .ink-fine { stroke: var(--color-line); stroke-width: var(--stroke-hairline); stroke-dasharray: 2 3; fill: none; }
+  .wave { stroke: var(--wash-ink); stroke-width: 1.6; fill: none; }
+  .graph { stroke: var(--wash-ink); stroke-width: 1.4; fill: none; }
+  .node { fill: var(--color-paper); stroke: var(--wash-ink); stroke-width: 1.6; }
+  .lock path, .lock rect { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: 1.4; }
+  .lock path { fill: none; }
+  .lock circle { fill: var(--color-ink); }
 
-  .legend { margin: var(--space-5) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-graphite); }
-  .legend li { padding-left: var(--space-4); border-left: 3px solid var(--wash-ink); }
-  .legend strong { display: block; font-family: var(--font-display); font-style: italic; font-weight: 400; font-size: var(--text-md); color: var(--color-ink); }
+  .cable { fill: none; stroke: var(--wash-ink); stroke-width: 1.8; stroke-dasharray: 1; }
+  .pkt { fill: var(--color-accent); }
 
-  /* Narrow: annotation area is cropped off the drawing (the list above carries it). */
-  @media (max-width: 59.99rem) {
-    .anno { display: none; }
-    .diagram { overflow: hidden; }
-    .diagram svg { width: 160%; } /* viewBox is 750 wide; the plates fill the left ~470 */
+  .px-X { fill: var(--color-ink); }
+  .px-S { fill: var(--wash-peach); }
+  .px-A { fill: var(--color-accent); }
+  .px-B { fill: var(--wash-blue-ink); }
+
+  .tag-n { font-family: var(--font-label); font-size: 13px; letter-spacing: 0.14em; fill: var(--color-accent); }
+  .tag-name { font-family: var(--font-hand); font-size: 32px; font-weight: 500; fill: var(--color-ink); }
+  .hint { display: none; font-family: var(--font-hand); font-size: 24px; fill: var(--color-graphite); }
+
+  @media (max-width: 63.99rem) {
+    .tag-name { font-size: 44px; }
+    .tag-n { font-size: 18px; }
+  }
+  @media (min-width: 64rem) {
+    .stage { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: var(--space-6); }
+    .canvas svg { max-height: calc(100svh - var(--nav-height) - var(--space-7)); }
   }
 
-  /* Wide: two columns, the stage pins while the stack opens. */
-  @media (min-width: 60rem) {
-    .stage { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); align-items: center; gap: var(--space-7); }
-    .legend { display: none; }
-  }
+  /* Packets ride the cables only when motion is welcome. */
+  @media (prefers-reduced-motion: reduce) { .pkt { display: none; } }
 
-  /* Scroll-driven motion: CSS scroll timelines, no JS. Without support, or with
-     reduced motion, none of this applies and the stack shows fully open. */
+  /* Scroll-driven motion with CSS scroll timelines, no JS. Every .scrub element
+     names its keyframes (--kf) and its slice of the scroll (--a to --b).
+     Without support, or with reduced motion, nothing here applies and the
+     city shows complete, with the walker at the start of the street. */
   @supports (animation-timeline: view()) {
     @media (prefers-reduced-motion: no-preference) {
-      @media (min-width: 60rem) {
+      @media (min-width: 64rem) {
         .hero { height: var(--hero-scroll); --timeline: --hero; }
         .stage { position: sticky; top: var(--nav-height); min-height: calc(100svh - var(--nav-height)); }
       }
-      .layer, .anno, .guides, .packet {
-        animation-timing-function: linear;
-        animation-fill-mode: both;
+      .scrub {
+        animation: var(--kf) linear both;
         animation-timeline: var(--timeline);
+        animation-range: contain var(--a) contain var(--b);
       }
-      .layer   { animation-name: open;   animation-range: contain 0% contain 45%; }
-      .guides  { animation-name: reveal; animation-range: contain 30% contain 45%; }
-      .anno    { animation-name: reveal; animation-range: contain calc(35% + var(--i) * 6%) contain calc(45% + var(--i) * 6%); }
-      .packet  { animation-name: travel; animation-range: contain 60% contain 90%; }
+      .hint { display: inline; }
     }
   }
-  @keyframes open   { from { transform: translateY(var(--collapse)); } }
-  @keyframes reveal { from { opacity: 0; } }
-  @keyframes travel { from { opacity: 0; } 10% { opacity: 1; } to { transform: translateY(450px); } }
+  @keyframes walk    { to { transform: translate(var(--dx), var(--dy)); } }
+  @keyframes draw    { from { stroke-dashoffset: 1; } }
+  @keyframes reveal  { from { opacity: 0; } }
+  @keyframes rise    { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes fadeout { to { opacity: 0; } }
 </style>

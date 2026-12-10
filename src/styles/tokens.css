@@ -15,6 +15,9 @@
   --color-accent: #a54a28;     /* the one accent: links, CTA, packet, focus. 5.6:1 on paper */
   --color-on-accent: #fbf8f2;
 
+  /* Paper grain: tiled fractal noise, tinted brown, ~10% alpha. */
+  --texture-paper: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .32  0 0 0 0 .27  0 0 0 0 .2  .16 0 0 0 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+
   /* Pastel washes: fills only, each paired with a darker ink for its strokes. */
   --wash-sand: #e9dcc3;  --wash-sand-ink: #9a8358;   /* Linux kernel / XDP */
   --wash-sage: #d3dfca;  --wash-sage-ink: #6c8762;   /* namespaces / containers */
@@ -29,6 +32,7 @@
   --font-display: "Newsreader Variable", "Newsreader", Georgia, serif;
   --font-text: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
   --font-label: "Instrument Sans Variable", "Instrument Sans", "Helvetica Neue", sans-serif;
+  --font-hand: "Caveat Variable", "Caveat", cursive; /* annotations on drawings only */
 
   --text-xs: 0.8125rem;  /* 13px labels */
   --text-sm: 0.9375rem;  /* 15px nav, captions */
