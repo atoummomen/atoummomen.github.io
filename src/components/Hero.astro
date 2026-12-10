@@ -1,34 +1,35 @@
 ---
 /*
-  Hero: full-screen 3D network (src/scripts/scene.ts). Four clusters, one per
-  long-term interest; scrolling flies the camera from one to the next and the
-  matching chapter caption fades in.
+  Hero: full-screen 3D drawing (src/scripts/scene.ts) with four objects, one per
+  interest. It opens on the text alone; as you scroll, the text fades out and
+  the drawing fades in, then the camera flies from object to object while the
+  matching caption shows at the lower left. Text and drawing never share the
+  screen at full strength, and the camera frames each object clear of its caption.
 
   Progressive enhancement: the markup below is a complete static hero (intro +
-  the four chapters as a list). The script adds `.live` only when WebGL works
-  and motion is welcome; only then does the section become a pinned tour.
+  the four areas as a list). The script adds `.live` only when WebGL works and
+  motion is welcome; only then does the section become a pinned tour.
 */
 const chapters = [
   { n: '01', name: 'Networking', line: 'Linux datacenter networking: eBPF/XDP, overlay networks and container internals.' },
-  { n: '02', name: 'AI', line: 'Large language models in network management, and what it takes to keep them safe.' },
+  { n: '02', name: 'AI', line: 'Language models in network operations, and what it takes to keep them safe.' },
   { n: '03', name: 'Cybersecurity', line: 'Isolation, policy and safe defaults, from the kernel up.' },
   { n: '04', name: 'Research', line: "Master's thesis on the safety of LLM-based network management under shared-state dependencies." },
 ];
 ---
-<section class="hero" data-chapter="0" aria-labelledby="hero-title">
+<section class="hero" data-chapter="0" aria-labelledby="hero-name">
   <div class="viewport">
     <canvas class="scene" aria-hidden="true"></canvas>
 
-    <div class="tags" aria-hidden="true">
-      {chapters.map((c) => <span class="tag"><span class="tag-n">{c.n}</span>{c.name}</span>)}
-    </div>
-
     <div class="wrap intro">
-      <p class="label kicker">Mo'men Atoum</p>
-      <h1 id="hero-title">
-        Network engineer interested in <em>networking, AI, cybersecurity</em> and research.
-      </h1>
-      <p class="sub">Master's student, ICT and Internet Engineering, University of Rome Tor Vergata.</p>
+      <h1 id="hero-name">Mo'men Atoum</h1>
+      <p class="role">Networking &amp; Intelligent Systems</p>
+      <p class="bio">
+        I'm interested in how networks really work, from the Linux datapath up, and in what
+        changes when intelligent systems help run them. I care about keeping those systems
+        secure, and about research that turns good questions into evidence.
+      </p>
+      <p class="label meta">MSc ICT and Internet Engineering · University of Rome Tor Vergata</p>
       <p class="cta">
         <a class="btn btn-primary" href="#projects">Explore projects <span aria-hidden="true">→</span></a>
         <a class="btn btn-ghost" href="https://github.com/atoummomen">GitHub</a>
@@ -52,80 +53,76 @@ const chapters = [
 <script>
   const section = document.querySelector<HTMLElement>('.hero')!;
   const canvas = section.querySelector('canvas')!;
-  const tags = [...section.querySelectorAll<HTMLElement>('.tag')];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // three.js is loaded on demand so the headline paints before the 3D code downloads.
-  import('../scripts/scene').then(({ mountScene }) => {
-    if (!mountScene(section, canvas, tags)) section.classList.add('no-webgl');
-    else if (!reduce) section.classList.add('live');
-  });
+  // three.js is loaded on demand so the text paints before the 3D code downloads.
+  if (!reduce) {
+    import('../scripts/scene').then(({ mountScene }) => {
+      if (mountScene(section, canvas)) section.classList.add('live');
+    });
+  }
 </script>
 
 <style>
   /* ---------- Static layout (default, reduced motion, no WebGL) ---------- */
-  .hero {
-    --p: 0;
-    position: relative;
-    background: var(--color-stage);
-    color: var(--color-on-stage);
-  }
+  .hero { --p: 0; position: relative; background: var(--color-paper); }
   .viewport {
     position: relative;
     min-height: calc(100svh - var(--nav-height));
     display: grid;
-    align-content: end;
+    align-content: center;
     gap: var(--space-8);
-    padding-block: var(--space-9) var(--space-8);
+    padding-block: var(--space-8);
     overflow: hidden;
   }
-  .scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .no-webgl .scene { display: none; }
-  /* Scrim: keeps text contrast steady over bright particles. */
-  .viewport::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(to top, var(--color-stage) 0%, color-mix(in srgb, var(--color-stage) 70%, transparent) 30%, transparent 65%);
-  }
+  .scene { display: none; }
   .intro, .chapters { position: relative; z-index: 1; width: 100%; }
 
-  .kicker { display: flex; align-items: center; gap: var(--space-4); margin: 0 0 var(--space-5); color: var(--color-accent-on-stage); }
-  .kicker::after { content: ""; width: var(--space-8); border-top: var(--stroke-hairline) solid var(--color-accent-on-stage); }
   h1 {
-    max-width: 17ch;
-    font-size: var(--text-display);
+    font-size: var(--text-name);
     line-height: var(--leading-tight);
     letter-spacing: var(--tracking-display);
   }
-  h1 em { color: var(--color-accent-on-stage); }
-  .sub { margin: var(--space-5) 0 0; max-width: var(--measure); font-size: var(--text-lg); color: var(--color-on-stage-muted); }
-  .cta { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: var(--space-6) 0 0; }
+  .role {
+    margin: var(--space-3) 0 0;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: var(--text-role);
+    color: var(--color-accent);
+  }
+  .bio {
+    margin: var(--space-6) 0 0;
+    padding-top: var(--space-5);
+    border-top: var(--stroke-hairline) solid var(--color-rule);
+    max-width: 46ch;
+    font-size: var(--text-md);
+    line-height: var(--leading-text);
+    color: var(--color-graphite);
+  }
+  .meta { margin: var(--space-5) 0 0; color: var(--color-graphite); }
+  .cta { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-6) 0 0; }
   .btn {
     display: inline-flex;
     gap: var(--space-2);
     padding: var(--space-3) var(--space-5);
-    border: var(--stroke-hairline) solid var(--color-on-stage);
+    border: var(--stroke-hairline) solid var(--color-ink);
     border-radius: var(--radius-sm);
     font-family: var(--font-label);
     font-size: var(--text-sm);
     text-decoration: none;
     transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
   }
-  .btn-primary { background: var(--color-accent-on-stage); border-color: var(--color-accent-on-stage); color: var(--color-stage); }
-  .btn-primary:hover { background: var(--color-on-stage); border-color: var(--color-on-stage); }
-  .btn-ghost { color: var(--color-on-stage); }
-  .btn-ghost:hover { background: var(--color-on-stage); color: var(--color-stage); }
-  .btn:focus-visible { outline-color: var(--color-accent-on-stage); }
+  .btn-primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
+  .btn-primary:hover { background: var(--color-ink); border-color: var(--color-ink); }
+  .btn-ghost { color: var(--color-ink); }
+  .btn-ghost:hover { background: var(--color-ink); color: var(--color-paper); }
 
   .chapters { margin: 0; list-style: none; display: grid; gap: var(--space-6); }
   @media (min-width: 48rem) { .chapters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .chapter { display: grid; gap: var(--space-2); border-top: var(--stroke-hairline) solid var(--color-on-stage-muted); padding-top: var(--space-4); }
-  .ch-n { color: var(--color-accent-on-stage); }
+  .chapter { display: grid; gap: var(--space-2); border-top: var(--stroke-hairline) solid var(--color-rule); padding-top: var(--space-4); }
+  .ch-n { color: var(--color-accent); }
   .ch-name { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
-  .ch-line { max-width: 44ch; color: var(--color-on-stage-muted); }
-
-  .tags, .hint { display: none; }
+  .ch-line { max-width: 40ch; color: var(--color-graphite); }
+  .hint { display: none; }
 
   /* ---------- Live tour (WebGL + motion allowed) ---------- */
   .live { height: var(--hero-scroll); }
@@ -136,15 +133,22 @@ const chapters = [
     min-height: 0;
     padding: 0;
   }
-  /* Intro fades and lifts away over the first ~8% of the tour. */
+  /* The drawing fades in as the intro fades out: they never share the screen at full strength. */
+  .live .scene {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: clamp(0, calc((var(--p) - 0.03) * 12), 1);
+  }
   .live .intro {
     position: absolute;
-    inset: auto 0 var(--space-8);
-    opacity: clamp(0, calc(1 - (var(--p) - 0.04) * 14), 1);
-    transform: translateY(calc(var(--p) * -400px));
+    inset: 50% 0 auto;
+    translate: 0 calc(-50% - var(--p) * 300px);
+    opacity: clamp(0, calc(1 - var(--p) * 14), 1);
   }
-  .live .intro { pointer-events: auto; }
-  .live[data-chapter]:not([data-chapter="0"]) .intro { pointer-events: none; visibility: hidden; }
+  .live:not([data-chapter="0"]) .intro { visibility: hidden; }
 
   .live .chapters { position: absolute; inset: auto 0 var(--space-8); display: block; }
   .live .chapter {
@@ -161,27 +165,7 @@ const chapters = [
   .live[data-chapter="3"] .chapter[data-i="3"],
   .live[data-chapter="4"] .chapter[data-i="4"] { opacity: 1; transform: none; }
   .live .ch-name { font-size: var(--text-display); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
-  .live .ch-line { font-size: var(--text-lg); }
-
-  .live .tags { display: block; position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-  .tag {
-    position: absolute;
-    top: 0;
-    left: 0;
-    display: inline-flex;
-    gap: var(--space-2);
-    translate: -50% -100%;
-    font-family: var(--font-label);
-    font-size: var(--text-xs);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
-    color: var(--color-on-stage);
-    white-space: nowrap;
-    opacity: 0;
-  }
-  .tag-n { color: var(--color-accent-on-stage); }
-  /* Phones: the intro fills the screen, so cluster tags wait until the tour starts. */
-  @media (max-width: 47.99rem) { .live[data-chapter="0"] .tags, .live .hint { display: none; } }
+  .live .ch-line { font-size: var(--text-md); }
 
   .live .hint {
     display: block;
@@ -190,8 +174,9 @@ const chapters = [
     bottom: var(--space-8);
     z-index: 1;
     margin: 0;
-    color: var(--color-on-stage-muted);
+    color: var(--color-graphite);
     opacity: clamp(0, calc(1 - var(--p) * 20), 1);
   }
-  .live .hint::after { content: ""; display: block; width: 1px; height: var(--space-7); margin: var(--space-3) auto 0; background: var(--color-on-stage-muted); }
+  .live .hint::after { content: ""; display: block; width: 1px; height: var(--space-7); margin: var(--space-3) auto 0; background: var(--color-line); }
+  @media (max-width: 47.99rem) { .live .hint { display: none; } }
 </style>
