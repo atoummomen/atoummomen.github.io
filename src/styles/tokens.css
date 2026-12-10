@@ -1,0 +1,77 @@
+/*
+  Design tokens. Every color, font, size, space, radius and duration on the
+  site comes from here. Components reference var(--…) only.
+  Direction: architectural editorial. Warm drafting paper, graphite ink,
+  pastel washes that carry meaning (one per layer), one terracotta accent.
+*/
+:root {
+  /* Paper and ink */
+  --color-paper: #f5f0e6;      /* page background */
+  --color-paper-deep: #ece5d6; /* alternate band, plate tops */
+  --color-ink: #24231f;        /* headings, body, primary strokes */
+  --color-graphite: #5b574e;   /* secondary text, annotations: 6.4:1 on paper */
+  --color-rule: #d9d1c1;       /* decorative hairlines only, never meaningful */
+  --color-line: #8a8273;       /* meaningful strokes (diagram edges): 3.4:1 on paper */
+  --color-accent: #a54a28;     /* the one accent: links, CTA, packet, focus. 5.6:1 on paper */
+  --color-on-accent: #fbf8f2;
+
+  /* Pastel washes: fills only, each paired with a darker ink for its strokes. */
+  --wash-sand: #e9dcc3;  --wash-sand-ink: #9a8358;   /* Linux kernel / XDP */
+  --wash-sage: #d3dfca;  --wash-sage-ink: #6c8762;   /* namespaces / containers */
+  --wash-blue: #cfdce6;  --wash-blue-ink: #5d7c92;   /* overlay / VXLAN */
+  --wash-peach: #f1d8c6; --wash-peach-ink: #b06f4a;  /* agent / MCP */
+
+  /* Type.
+     Newsreader (display): literary serif with an optical-size axis, sharp at headline sizes.
+     Source Serif 4 (text): calm reading serif.
+     Instrument Sans (labels): small caps-like section numbers, tags, diagram labels.
+     All self-hosted via Fontsource, imported in layouts/Base.astro. */
+  --font-display: "Newsreader Variable", "Newsreader", Georgia, serif;
+  --font-text: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
+  --font-label: "Instrument Sans Variable", "Instrument Sans", "Helvetica Neue", sans-serif;
+
+  --text-xs: 0.8125rem;  /* 13px labels */
+  --text-sm: 0.9375rem;  /* 15px nav, captions */
+  --text-md: 1.125rem;   /* 18px body */
+  --text-lg: 1.3125rem;  /* 21px lead */
+  --text-hero: clamp(2.5rem, 1.4rem + 3.6vw, 4.25rem); /* 40 → 68px */
+
+  --leading-tight: 1.04;
+  --leading-text: 1.6;
+  --tracking-display: -0.015em;
+  --tracking-label: 0.14em;
+  --measure: 34ch;       /* hero lead width */
+
+  /* Space: 4px base */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --space-9: 6rem;
+  --gutter: clamp(var(--space-5), 5vw, var(--space-8));
+  --content-max: 80rem;
+  --nav-height: 4.5rem;
+
+  /* Radii: nearly square, like drawing sheets. */
+  --radius-sm: 3px;
+  --radius-pill: 999px;
+
+  /* Lines */
+  --stroke-hairline: 1px;
+  --stroke-diagram: 1.25px;
+  --focus-ring: 2px solid var(--color-accent);
+  --focus-offset: 3px;
+
+  /* Motion */
+  --duration-fast: 160ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --hero-scroll: 260svh; /* scroll distance the hero stays pinned while the stack opens */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --duration-fast: 0ms; }
+}

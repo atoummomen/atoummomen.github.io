@@ -1,0 +1,89 @@
+---
+// Top bar. Section anchors point at sections still to be built; CV link stays out until a PDF exists.
+const links = [
+  { href: '#projects', label: 'Projects' },
+  { href: '#research', label: 'Research' },
+  { href: '#about', label: 'About' },
+  { href: '#contact', label: 'Contact' },
+];
+---
+<header class="nav">
+  <div class="wrap bar">
+    <a class="mark" href="#main">Mo'men Atoum</a>
+    <nav aria-label="Main">
+      <ul>
+        {links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
+      </ul>
+    </nav>
+    <a class="gh" href="https://github.com/atoummomen">
+      GitHub
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9 L9 3 M4 3 H9 V8" /></svg>
+    </a>
+  </div>
+</header>
+
+<style>
+  .nav {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--color-paper);
+    border-bottom: var(--stroke-hairline) solid var(--color-rule);
+  }
+  .bar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "mark gh" "nav nav";
+    align-items: center;
+    row-gap: var(--space-2);
+    padding-block: var(--space-3);
+  }
+  .mark {
+    grid-area: mark;
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    color: var(--color-ink);
+    text-decoration: none;
+  }
+  /* Short drafting rule after the name, as on a title block. */
+  .mark::after {
+    content: "";
+    display: inline-block;
+    width: var(--space-7);
+    margin-left: var(--space-4);
+    vertical-align: middle;
+    border-top: var(--stroke-hairline) solid var(--color-line);
+  }
+  nav { grid-area: nav; }
+  ul {
+    display: flex;
+    gap: var(--space-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  nav a, .gh {
+    font-family: var(--font-label);
+    font-size: var(--text-sm);
+    color: var(--color-ink);
+    text-decoration: none;
+    padding-block: var(--space-2);
+    border-bottom: var(--stroke-hairline) solid transparent;
+    transition: border-color var(--duration-fast) var(--ease-out);
+  }
+  nav a:hover, .gh:hover { border-bottom-color: var(--color-accent); }
+  .gh { grid-area: gh; display: inline-flex; align-items: center; gap: var(--space-2); }
+  .gh svg { width: 0.7em; height: 0.7em; fill: none; stroke: currentColor; stroke-width: 1.5; }
+
+  /* Wide: one row, links centered between name and GitHub. */
+  @media (min-width: 48rem) {
+    .bar {
+      grid-template-columns: 1fr auto 1fr;
+      grid-template-areas: "mark nav gh";
+      min-height: var(--nav-height);
+      padding-block: 0;
+    }
+    ul { gap: var(--space-7); }
+    .gh { justify-self: end; }
+  }
+</style>
