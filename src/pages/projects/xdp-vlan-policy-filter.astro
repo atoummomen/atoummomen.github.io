@@ -1,0 +1,270 @@
+---
+/*
+  Project page: XDP/eBPF VLAN Policy Filter.
+  Every fact here comes from github.com/atoummomen/xdp-vlan-policy-filter:
+  README.md, src/vlan_filter_dynamic.bpf.c, containerlab/*.yml and results/logs/.
+  Structure: Problem → Architecture → Inside the program → Key decisions → Result → Repo.
+*/
+import Base from '../../layouts/Base.astro';
+import PolicyLab from '../../components/xdp/PolicyLab.astro';
+import ProgramWalkthrough from '../../components/xdp/ProgramWalkthrough.astro';
+
+const repo = 'https://github.com/atoummomen/xdp-vlan-policy-filter';
+const stack = ['XDP', 'eBPF', 'C', 'Containerlab', 'Docker', 'Linux bridge', 'bpftool', 'jq'];
+const facts = [
+  ['Data plane', 'XDP on both filter-switch ports'],
+  ['Control', 'Pinned BPF hash map, from user space'],
+  ['Validated on', 'Ubuntu 24.04 in VirtualBox'],
+  ['Levels', '3 of 3 implemented'],
+];
+const decisions = [
+  ['XDP on both bridge ports', 'XDP runs on ingress, so attaching it to eth1 and eth2 checks traffic in both directions. Policy enforcement is symmetric across the bridge.'],
+  ['Per-CPU counters', 'seen, pass and drop are per-CPU arrays. Each CPU updates its own value in the fast path, which reduces contention; show-stats.sh sums them with bpftool -j and jq. The counters record the decision. They never make it.'],
+  ['Key 4096 for untagged frames', 'Valid VLAN IDs are 0..4095, so 4096 can never collide with a real VLAN. Untagged traffic is counted there and passed.'],
+  ['Fail closed', 'In dynamic mode a missing key passes, 0 drops and 1 passes. Any other explicit value drops, so a bad map entry cannot open the gate.'],
+  ['Separate pin directory', 'Dynamic mode pins its maps under /sys/fs/bpf/xdp_vlan_dynamic, so they are never confused with the baseline maps.'],
+  ['Tags must reach the parser', 'VLAN offload and header reordering are handled in the container entrypoint so the tags stay visible to XDP. MTU is fixed at 1500 across the lab to avoid virtual interface mismatches.'],
+];
+// Counter examples, as published in the README's validation section.
+const runs = [
+  { name: 'Baseline', note: 'vlan_filter.bpf.o · static allowlist', rows: [['VLAN 100', 13, 13, 0], ['VLAN 200', 6, 0, 6], ['untagged', 2, 2, 0]] },
+  { name: 'Dynamic', note: 'vlan_filter_dynamic.bpf.o · VLAN 200 blocked, passed, blocked again', rows: [['VLAN 100', 10, 10, 0], ['VLAN 200', 21, 8, 13], ['untagged', 4, 4, 0]] },
+] as const;
+---
+<Base title="XDP/eBPF VLAN Policy Filter · Mo'men Atoum" description="VLAN pass/drop policy enforced with XDP before Linux bridge forwarding, changed at runtime from user space through a BPF map.">
+  <article class="project">
+    <!-- Header -->
+    <header class="wrap head">
+      <p class="label crumb"><a href="/">Projects</a> <span aria-hidden="true">/</span> 01</p>
+      <h1>XDP/eBPF VLAN Policy Filter</h1>
+      <p class="lede">
+        A three-node Containerlab lab that enforces a VLAN pass or drop policy with XDP, before the
+        Linux bridge forwards anything. In dynamic mode, user space changes the policy through a BPF
+        map while the program stays loaded: no rebuild, no reattach.
+      </p>
+      <div class="head-foot">
+        <dl class="facts">
+          {facts.map(([k, v]) => <div><dt class="label">{k}</dt><dd>{v}</dd></div>)}
+        </dl>
+        <a class="btn btn-primary" href={repo}>View repository on GitHub <span aria-hidden="true">↗</span></a>
+      </div>
+      <ul class="tags" aria-label="Stack">{stack.map((t) => <li>{t}</li>)}</ul>
+    </header>
+
+    <!-- 01 Problem -->
+    <section class="wrap band" aria-labelledby="s-problem">
+      <div class="band-head"><span class="label num">01</span><h2 id="s-problem">Problem</h2></div>
+      <div class="band-body prose">
+        <p>
+          Enforce a VLAN policy at the earliest point the kernel offers, before normal bridge
+          forwarding, and let an operator change that policy while traffic flows, without rebuilding
+          the BPF program or detaching it from the interfaces.
+        </p>
+        <ol class="levels">
+          <li><span class="label">Level 1</span>Static VLAN filtering: VLAN 100 passes, VLAN 200 and other tagged VLANs drop, untagged traffic passes.</li>
+          <li><span class="label">Level 2</span>Per-VLAN counters in BPF maps: packets seen, passed and dropped.</li>
+          <li><span class="label">Level 3</span>Runtime policy control from user space through a pinned hash map.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 02 Architecture -->
+    <section class="wrap band" aria-labelledby="s-arch">
+      <div class="band-head"><span class="label num">02</span><h2 id="s-arch">Architecture</h2></div>
+      <div class="band-body">
+        <p class="prose intro">
+          Three Linux containers. <code>node1</code> and <code>node2</code> send tagged traffic on VLAN 100
+          and VLAN 200; <code>filter-switch</code> is a Linux bridge, <code>br0</code>, with XDP attached
+          to both bridge-facing ports. Change the map below and watch the frames.
+        </p>
+      </div>
+      <div class="band-wide"><PolicyLab /></div>
+    </section>
+
+    <!-- 03 Inside the program -->
+    <section class="wrap band" aria-labelledby="s-inside">
+      <div class="band-head"><span class="label num">03</span><h2 id="s-inside">Inside the program</h2></div>
+      <div class="band-body">
+        <p class="prose intro">
+          The program reads the Ethernet header only after verifier-safe bounds checks. If the
+          EtherType is <code>0x8100</code> (802.1Q) or <code>0x88A8</code> (802.1AD), it takes the VLAN ID
+          from the lower 12 bits of the TCI field and looks it up in <code>vlan_policy</code>.
+        </p>
+      </div>
+      <div class="band-wide">
+        <ProgramWalkthrough />
+        <figure class="code">
+          <pre><code><span class="c-k">vlan_id</span> = bpf_ntohs(vh-&gt;h_vlan_TCI) &amp; VLAN_VID_MASK;
+<span class="c-k">key</span> = vlan_id;
+
+bump(&amp;seen_counter, key);
+
+policy = bpf_map_lookup_elem(&amp;vlan_policy, &amp;key);
+<span class="c-k">if</span> (!policy || *policy == VLAN_POLICY_PASS) &#123;
+    bump(&amp;pass_counter, key);
+    <span class="c-k">return</span> <span class="c-pass">XDP_PASS</span>;
+&#125;
+
+<span class="c-c">/* Explicit drop, or fail closed for any invalid explicit policy value. */</span>
+bump(&amp;drop_counter, key);
+<span class="c-k">return</span> <span class="c-drop">XDP_DROP</span>;</code></pre>
+          <figcaption><a href={`${repo}/blob/main/src/vlan_filter_dynamic.bpf.c`}>src/vlan_filter_dynamic.bpf.c</a>, the decision at the end of the program.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 04 Key decisions -->
+    <section class="wrap band" aria-labelledby="s-why">
+      <div class="band-head"><span class="label num">04</span><h2 id="s-why">Key decisions, and why</h2></div>
+      <ol class="band-body decisions">
+        {decisions.map(([t, why], i) => (
+          <li><span class="label d-n">{String(i + 1).padStart(2, '0')}</span><h3>{t}</h3><p>{why}</p></li>
+        ))}
+      </ol>
+    </section>
+
+    <!-- 05 Result -->
+    <section class="wrap band" aria-labelledby="s-result">
+      <div class="band-head"><span class="label num">05</span><h2 id="s-result">Result</h2></div>
+      <div class="band-body">
+        <ul class="proof">
+          <li><span class="ok" aria-hidden="true"></span>VLAN 100 ping: 3 packets transmitted, 3 received.</li>
+          <li><span class="ok" aria-hidden="true"></span>VLAN 200 ping: 100% packet loss, dropped as expected.</li>
+          <li><span class="ok" aria-hidden="true"></span><span>VLAN 200 switched to pass from user space, then back to block, with the same program attached throughout: <code>112: xdp name xdp_vlan_filter_dynamic</code>.</span></li>
+          <li><span class="ok" aria-hidden="true"></span>Policy controller handled repeated operations and multiple entries (VLAN 200, 300, 400 and 500).</li>
+        </ul>
+        <div class="runs">
+          {runs.map((run) => (
+            <figure class="run">
+              <figcaption><strong>{run.name}</strong><span>{run.note}</span></figcaption>
+              <table>
+                <thead><tr><th></th><th>seen</th><th>pass</th><th>drop</th><th class="bar-h"><span class="sr">share</span></th></tr></thead>
+                <tbody>
+                  {run.rows.map(([name, seen, pass, drop]) => (
+                    <tr>
+                      <th scope="row">{name}</th><td>{seen}</td><td>{pass}</td><td>{drop}</td>
+                      <td class="bar-c" aria-hidden="true">
+                        <span class="bar"><span class="bar-p" style={`width:${(pass / seen) * 100}%`}></span><span class="bar-d" style={`width:${(drop / seen) * 100}%`}></span></span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </figure>
+          ))}
+        </div>
+        <p class="source">Counter examples from the repository's README; ping output from <a href={`${repo}/tree/main/results/logs`}>results/logs</a>.</p>
+      </div>
+    </section>
+
+    <!-- Repo band -->
+    <section class="repo-band">
+      <div class="wrap repo-inner">
+        <p class="label">Source, scripts and validation logs</p>
+        <a class="repo-link" href={repo}>github.com/atoummomen/xdp-vlan-policy-filter <span aria-hidden="true">↗</span></a>
+        <nav class="pager" aria-label="Projects">
+          <a href="/">← Back to home</a>
+          <a href="/projects/kernel-level-container-runtime">02 · Kernel-Level Container Runtime →</a>
+        </nav>
+      </div>
+    </section>
+  </article>
+</Base>
+
+<style>
+  .project { padding-bottom: var(--space-9); }
+  code { font-family: var(--font-code); font-size: 0.88em; }
+
+  /* Header */
+  .head { padding-block: var(--space-8) var(--space-7); display: grid; gap: var(--space-5); }
+  .crumb { margin: 0; color: var(--color-accent); }
+  .crumb a { color: inherit; text-decoration: none; }
+  .crumb a:hover { text-decoration: underline; }
+  h1 { font-size: var(--text-name); max-width: 18ch; }
+  .lede { margin: 0; max-width: 60ch; font-size: var(--text-lg); line-height: var(--leading-text); color: var(--color-graphite); }
+  .head-foot { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-5); padding-top: var(--space-5); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-4) var(--space-6); margin: 0; flex: 1 1 36rem; }
+  .facts dt { color: var(--color-graphite); }
+  .facts dd { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+  .btn { display: inline-flex; gap: var(--space-2); padding: var(--space-3) var(--space-5); border-radius: var(--radius-sm); font-family: var(--font-label); font-size: var(--text-sm); text-decoration: none; }
+  .btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
+  .btn-primary:hover { background: var(--color-ink); }
+  .tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+  .tags li { font-family: var(--font-label); font-size: var(--text-xs); padding: var(--space-1) var(--space-3); border: var(--stroke-hairline) solid var(--color-rule); border-radius: var(--radius-pill); color: var(--color-graphite); }
+
+  /* Bands: Swiss grid, number + title on the left, body on the right */
+  .band { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding-block: var(--space-8); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .band-head { display: flex; align-items: baseline; gap: var(--space-4); }
+  .num { color: var(--color-accent); }
+  h2 { font-size: var(--text-role); }
+  .band-wide { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
+  @media (min-width: 64rem) {
+    .band { grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); column-gap: var(--space-7); }
+    .band-head { flex-direction: column; gap: var(--space-2); }
+    .band-wide { grid-column: 1 / -1; }
+  }
+  .prose p, .prose { margin: 0; max-width: 64ch; line-height: var(--leading-text); }
+  .intro { color: var(--color-graphite); }
+
+  .levels { margin: var(--space-6) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-4); }
+  @media (min-width: 48rem) { .levels { grid-template-columns: repeat(3, 1fr); } }
+  .levels li { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 2px solid var(--wash-sage-ink); font-size: var(--text-sm); color: var(--color-graphite); }
+  .levels .label { color: var(--color-ink); }
+
+  /* Code excerpt */
+  .code { margin: 0; display: grid; gap: var(--space-3); }
+  .code pre {
+    margin: 0;
+    overflow-x: auto;
+    padding: var(--space-5) var(--space-6);
+    background: var(--color-ink);
+    color: var(--color-paper);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+    line-height: 1.65;
+  }
+  .code pre code { font-size: inherit; }
+  .c-k { color: var(--wash-blue); }
+  .c-c { color: var(--wash-sand-ink); filter: brightness(1.45); }
+  .c-pass { color: var(--wash-sage); }
+  .c-drop { color: var(--wash-peach); }
+  .code figcaption { font-size: var(--text-xs); color: var(--color-graphite); }
+
+  /* Decisions */
+  .decisions { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-6) var(--space-7); }
+  @media (min-width: 48rem) { .decisions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .decisions li { display: grid; gap: var(--space-2); align-content: start; }
+  .d-n { color: var(--color-accent); }
+  .decisions h3 { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .decisions p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+
+  /* Result */
+  .proof { margin: 0 0 var(--space-7); padding: 0; list-style: none; display: grid; gap: var(--space-3); }
+  .proof li { display: flex; gap: var(--space-3); align-items: baseline; overflow-wrap: anywhere; }
+  .ok { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--wash-sage-ink); transform: translateY(-0.1rem); }
+  .runs { display: grid; gap: var(--space-6); }
+  @media (min-width: 48rem) { .runs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .run { margin: 0; }
+  .run figcaption { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); }
+  .run figcaption strong { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .run figcaption span { font-size: var(--text-xs); color: var(--color-graphite); }
+  table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+  th, td { padding: var(--space-2) var(--space-2); border-bottom: var(--stroke-hairline) solid var(--color-rule); text-align: right; font-family: var(--font-code); font-variant-numeric: tabular-nums; }
+  th[scope="row"], thead th:first-child { text-align: left; font-family: var(--font-label); font-weight: 500; }
+  thead th { font-family: var(--font-label); font-weight: 400; font-size: var(--text-xs); color: var(--color-graphite); }
+  .bar-c { width: 34%; }
+  .bar { display: flex; height: 0.5rem; background: var(--color-paper-deep); border-radius: var(--radius-pill); overflow: hidden; }
+  .bar-p { background: var(--wash-sage-ink); }
+  .bar-d { background: var(--color-accent); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .source { margin: var(--space-4) 0 0; font-size: var(--text-xs); color: var(--color-graphite); }
+
+  /* Repo band */
+  .repo-band { margin-top: var(--space-8); background: var(--color-paper-deep); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .repo-inner { padding-block: var(--space-8); display: grid; gap: var(--space-4); }
+  .repo-inner .label { margin: 0; color: var(--color-graphite); }
+  .repo-link { font-family: var(--font-display); font-size: var(--text-role); color: var(--color-ink); text-decoration: none; overflow-wrap: anywhere; }
+  .repo-link:hover { color: var(--color-accent); }
+  .pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); font-family: var(--font-label); font-size: var(--text-sm); }
+  .pager a { color: var(--color-graphite); }
+</style>

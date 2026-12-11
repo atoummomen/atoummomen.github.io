@@ -29,6 +29,7 @@
   --font-display: "Newsreader Variable", "Newsreader", Georgia, serif;
   --font-text: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
   --font-label: "Instrument Sans Variable", "Instrument Sans", "Helvetica Neue", sans-serif;
+  --font-code: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace; /* commands, map names, code */
 
   --text-xs: 0.8125rem;  /* 13px labels */
   --text-sm: 0.9375rem;  /* 15px nav, captions */

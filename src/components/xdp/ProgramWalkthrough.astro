@@ -1,0 +1,221 @@
+---
+/*
+  "Follow a frame": one selector drives two figures.
+    1. Frame anatomy — the 802.1Q header the parser reads, with the TCI's 16 bits
+       expanded and the 12-bit VID the program masks out.
+    2. Decision path — the branches of xdp_vlan_filter_dynamic (src/vlan_filter_dynamic.bpf.c),
+       with the route the chosen frame takes lit up.
+  Examples use dynamic mode as validated: VLAN 100 has no map entry, VLAN 200 is set to 0.
+  PCP and DEI are drawn as 0; the program ignores them.
+*/
+const bits = (n: number) => n.toString(2).padStart(16, '0').split('');
+const examples = {
+  '100': { tci: bits(100), hex: '0x0064' },
+  '200': { tci: bits(200), hex: '0x00C8' },
+};
+// Frame fields: [label, value, width in px, data-role]
+const fields: [string, string, number, string][] = [
+  ['Destination MAC', '6 bytes', 170, 'mac'],
+  ['Source MAC', '6 bytes', 170, 'mac'],
+  ['TPID', '0x8100', 104, 'tpid'],
+  ['TCI', '', 104, 'tci'],
+  ['EtherType', 'inner type', 104, 'type'],
+  ['Payload', 'IPv4, ARP, …', 188, 'payload'],
+];
+let fx = 70;
+const laid = fields.map(([label, value, w, role]) => { const f = { label, value, w, role, x: fx }; fx += w; return f; });
+const tci = laid[3];
+const cellW = 40, stripX = 180;
+
+// Decision path boxes: [id, x, y, w, lines, routes, kind]
+type Box = { id: string; x: number; y: number; w: number; lines: string[]; r: string; kind?: string };
+const boxes: Box[] = [
+  { id: 'n1', x: 40, y: 30, w: 340, lines: ['Ethernet header within data_end?'], r: '100 200 un', kind: 'q' },
+  { id: 'n2', x: 40, y: 120, w: 340, lines: ['EtherType 0x8100 or 0x88A8?'], r: '100 200 un', kind: 'q' },
+  { id: 'n3', x: 40, y: 210, w: 340, lines: ['VLAN header within data_end?'], r: '100 200', kind: 'q' },
+  { id: 'n4', x: 40, y: 300, w: 340, lines: ['vid = TCI & 0x0FFF', 'seen_counter[vid]++'], r: '100 200' },
+  { id: 'n5', x: 40, y: 390, w: 340, lines: ['lookup vlan_policy[vid]'], r: '100 200', kind: 'q' },
+  { id: 'su', x: 470, y: 120, w: 250, lines: ['untagged · key 4096', 'seen++ · pass++'], r: 'un' },
+  { id: 'sp', x: 470, y: 350, w: 250, lines: ['pass_counter[vid]++'], r: '100' },
+  { id: 'sd', x: 470, y: 440, w: 250, lines: ['drop_counter[vid]++'], r: '200' },
+  { id: 't0', x: 790, y: 30, w: 170, lines: ['XDP_PASS'], r: '', kind: 'end' },
+  { id: 't3', x: 790, y: 210, w: 170, lines: ['XDP_PASS'], r: '', kind: 'end' },
+  { id: 'tu', x: 790, y: 120, w: 170, lines: ['XDP_PASS'], r: 'un', kind: 'end' },
+  { id: 'tp', x: 790, y: 350, w: 170, lines: ['XDP_PASS'], r: '100', kind: 'end' },
+  { id: 'td', x: 790, y: 440, w: 170, lines: ['XDP_DROP'], r: '200', kind: 'drop' },
+];
+const H = 54;
+// Edges: [path, label, label x, label y, routes]
+const edges: [string, string, number, number, string][] = [
+  ['M210 84V120', 'yes', 222, 106, '100 200 un'],
+  ['M210 174V210', 'yes', 222, 196, '100 200'],
+  ['M210 264V300', 'yes', 222, 286, '100 200'],
+  ['M210 354V390', '', 0, 0, '100 200'],
+  ['M380 57H790', 'no', 585, 50, ''],
+  ['M380 147H470', 'no', 425, 140, 'un'],
+  ['M720 147H790', '', 0, 0, 'un'],
+  ['M380 237H790', 'no', 585, 230, ''],
+  ['M380 408C 425 408, 425 377, 470 377', 'missing or 1', 400, 366, '100'],
+  ['M380 426C 425 426, 425 467, 470 467', '0 or other (fail closed)', 400, 492, '200'],
+  ['M720 377H790', '', 0, 0, '100'],
+  ['M720 467H790', '', 0, 0, '200'],
+];
+---
+<div class="walk" data-walk data-sel="200">
+  <div class="picker">
+    <span class="label">Follow a frame</span>
+    <div class="seg" role="group" aria-label="Example frame">
+      <button type="button" data-pick="100" aria-pressed="false">VLAN 100</button>
+      <button type="button" data-pick="200" aria-pressed="true">VLAN 200</button>
+      <button type="button" data-pick="un" aria-pressed="false">untagged</button>
+    </div>
+    <p class="pick-note" data-pick-note aria-live="polite"></p>
+  </div>
+
+  <figure class="fig">
+    <div class="scroll-x">
+      <svg class="frame" viewBox="0 0 1000 300" role="img" aria-labelledby="frame-t">
+        <title id="frame-t">802.1Q Ethernet frame: destination MAC, source MAC, TPID 0x8100, TCI, EtherType, payload. The TCI's lower 12 bits hold the VLAN ID.</title>
+        {laid.map((f) => (
+          <g class={`field f-${f.role}`}>
+            <rect x={f.x} y="30" width={f.w} height="62" />
+            <text class="f-label" x={f.x + 10} y="54">{f.label}</text>
+            <text class="f-val" x={f.x + 10} y="76" data-val={f.role}>{f.role === 'tci' ? examples['200'].hex : f.value}</text>
+          </g>
+        ))}
+        {[0, 6, 12, 14, 16, 18].map((b, i) => <text class="f-off" x={laid[i].x} y="110">{b}</text>)}
+        <text class="f-off" x="70" y="22">byte offset ↓ from data</text>
+
+        <!-- TCI expanded into its 16 bits -->
+        <g class="expand">
+          <path class="lead" d={`M${tci.x} 92 L${stripX} 160 M${tci.x + tci.w} 92 L${stripX + 16 * cellW} 160`} />
+          {examples['200'].tci.map((b, i) => (
+            <g class={`bit ${i < 3 ? 'b-pcp' : i === 3 ? 'b-dei' : 'b-vid'}`}>
+              <rect x={stripX + i * cellW} y="160" width={cellW} height="42" />
+              <text x={stripX + i * cellW + cellW / 2} y="187" text-anchor="middle" data-bit={i}>{b}</text>
+            </g>
+          ))}
+          <path class="brace" d={`M${stripX + 2} 214v8h${3 * cellW - 4}v-8 M${stripX + 3 * cellW + 2} 214v8h${cellW - 4}v-8 M${stripX + 4 * cellW + 2} 214v8h${12 * cellW - 4}v-8`} />
+          <text class="f-label" x={stripX + 1.5 * cellW} y="240" text-anchor="middle">PCP</text>
+          <text class="f-label" x={stripX + 3.5 * cellW} y="240" text-anchor="middle">DEI</text>
+          <text class="f-label" x={stripX + 10 * cellW} y="240" text-anchor="middle">VID · 12 bits</text>
+          <text class="result" x={stripX + 10 * cellW} y="276" text-anchor="middle" data-result>TCI &amp; 0x0FFF = 200</text>
+        </g>
+        <text class="untag" x="500" y="170" text-anchor="middle">No 802.1Q tag: the program never reads a TCI.</text>
+        <text class="untag untag-sm" x="500" y="200" text-anchor="middle">Counted under key 4096, outside the VLAN ID range 0..4095, and passed.</text>
+      </svg>
+    </div>
+    <figcaption>The frame as the parser sees it. TPID and TCI exist only on tagged frames; PCP and DEI are drawn as 0 and ignored by the program.</figcaption>
+  </figure>
+
+  <figure class="fig">
+    <div class="scroll-x">
+      <svg class="path" viewBox="0 0 1000 520" role="img" aria-labelledby="path-t">
+        <title id="path-t">Decision path of the dynamic XDP program: bounds checks, EtherType check, VLAN ID extraction, vlan_policy lookup, then pass or drop with the matching counter.</title>
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10z" class="arrowhead" />
+          </marker>
+        </defs>
+        {edges.map(([d, label, lx, ly, r]) => (
+          <g class="edge" data-r={r}>
+            <path d={d} marker-end="url(#arr)" />
+            {label && <text x={lx} y={ly}>{label}</text>}
+          </g>
+        ))}
+        {boxes.map((b) => (
+          <g class={`node ${b.kind ?? ''}`} data-r={b.r}>
+            <rect x={b.x} y={b.y} width={b.w} height={H} rx={b.kind === 'q' ? 27 : 6} />
+            {b.lines.map((l, i) => (
+              <text x={b.x + b.w / 2} y={b.y + (b.lines.length === 1 ? 32 : 24 + i * 18)} text-anchor="middle">{l}</text>
+            ))}
+          </g>
+        ))}
+      </svg>
+    </div>
+    <figcaption>xdp_vlan_filter_dynamic, branch by branch. Every read of the packet is preceded by a bounds check against data_end, which the verifier requires.</figcaption>
+  </figure>
+</div>
+
+<script>
+  for (const walk of document.querySelectorAll<HTMLElement>('[data-walk]')) {
+    const tci: Record<string, string> = { '100': (100).toString(2).padStart(16, '0'), '200': (200).toString(2).padStart(16, '0') };
+    const hex: Record<string, string> = { '100': '0x0064', '200': '0x00C8' };
+    const notes: Record<string, string> = {
+      '100': 'VLAN 100 has no entry in vlan_policy, so the default applies: pass.',
+      '200': 'VLAN 200 is set to 0 in vlan_policy: drop.',
+      un: 'No VLAN tag: counted under key 4096 and passed, whatever the policy.',
+    };
+    const pick = (sel: string) => {
+      walk.dataset.sel = sel;
+      walk.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pick === sel)));
+      walk.querySelector('[data-pick-note]')!.textContent = notes[sel];
+      if (sel !== 'un') {
+        walk.querySelectorAll<SVGTextElement>('[data-bit]').forEach((t) => (t.textContent = tci[sel][Number(t.dataset.bit)]));
+        walk.querySelector('[data-val="tci"]')!.textContent = hex[sel];
+        walk.querySelector('[data-result]')!.textContent = `TCI & 0x0FFF = ${sel}`;
+      }
+    };
+    walk.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((b) => b.addEventListener('click', () => pick(b.dataset.pick!)));
+    pick('200');
+  }
+</script>
+
+<style>
+  .walk { display: grid; gap: var(--space-7); }
+  .picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+  .picker .label { color: var(--color-accent); }
+  .pick-note { flex-basis: 100%; margin: 0; font-size: var(--text-sm); color: var(--color-graphite); }
+
+  .seg { display: inline-flex; border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); overflow: hidden; }
+  .seg button { font-family: var(--font-label); font-size: var(--text-sm); padding: var(--space-2) var(--space-4); border: 0; background: transparent; color: var(--color-ink); cursor: pointer; }
+  .seg button + button { border-left: var(--stroke-hairline) solid var(--color-ink); }
+  .seg button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }
+
+  .fig { margin: 0; display: grid; gap: var(--space-3); }
+  .fig figcaption { font-size: var(--text-xs); color: var(--color-graphite); max-width: 70ch; }
+  /* Phones: the figures keep a readable size and scroll sideways inside their frame. */
+  .scroll-x { overflow-x: auto; }
+  svg { display: block; width: 100%; height: auto; min-width: 46rem; }
+
+  /* Frame anatomy */
+  .field rect { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .f-tpid rect { fill: var(--wash-sage); }
+  .f-tci rect { fill: var(--wash-peach); }
+  .f-payload rect { stroke-dasharray: 4 4; }
+  .f-label { font-family: var(--font-label); font-size: 12px; letter-spacing: 0.06em; fill: var(--color-graphite); }
+  .f-val { font-family: var(--font-code); font-size: 14px; fill: var(--color-ink); }
+  .f-off { font-family: var(--font-code); font-size: 11px; fill: var(--color-graphite); }
+  .lead { fill: none; stroke: var(--color-line); stroke-width: var(--stroke-hairline); stroke-dasharray: 3 4; }
+  .bit rect { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .b-vid rect { fill: var(--wash-peach); }
+  .bit text { font-family: var(--font-code); font-size: 16px; fill: var(--color-ink); }
+  .b-pcp text, .b-dei text { fill: var(--color-graphite); }
+  .brace { fill: none; stroke: var(--color-graphite); stroke-width: var(--stroke-hairline); }
+  .result { font-family: var(--font-code); font-size: 16px; fill: var(--color-accent); }
+  .untag { display: none; font-family: var(--font-display); font-size: 22px; fill: var(--color-ink); }
+  .untag-sm { font-family: var(--font-label); font-size: 14px; fill: var(--color-graphite); }
+  [data-sel="100"] .b-vid rect { fill: var(--wash-blue); }
+  [data-sel="100"] .f-tci rect { fill: var(--wash-blue); }
+  [data-sel="un"] .f-tpid, [data-sel="un"] .f-tci { opacity: 0.12; }
+  [data-sel="un"] .expand, [data-sel="un"] .f-off-tag { display: none; }
+  [data-sel="un"] .untag { display: block; }
+
+  /* Decision path */
+  .edge path { fill: none; stroke: var(--color-line); stroke-width: var(--stroke-hairline); }
+  .edge text { font-family: var(--font-label); font-size: 12px; fill: var(--color-graphite); }
+  .arrowhead { fill: var(--color-line); }
+  .node rect { fill: var(--color-paper); stroke: var(--color-line); stroke-width: var(--stroke-hairline); }
+  .node.q rect { fill: var(--color-paper-deep); }
+  .node.end rect { fill: var(--wash-sage); stroke: var(--wash-sage-ink); }
+  .node.drop rect { fill: var(--wash-peach); stroke: var(--wash-peach-ink); }
+  .node text { font-family: var(--font-code); font-size: 14px; fill: var(--color-graphite); }
+  .node, .edge { transition: opacity var(--duration-fast) var(--ease-out); }
+
+  /* The chosen route: full ink and accent strokes; everything else steps back. */
+  .path .node, .path .edge { opacity: 0.4; }
+  [data-sel="100"] [data-r~="100"], [data-sel="200"] [data-r~="200"], [data-sel="un"] [data-r~="un"] { opacity: 1; }
+  [data-sel="100"] .edge[data-r~="100"] path, [data-sel="200"] .edge[data-r~="200"] path, [data-sel="un"] .edge[data-r~="un"] path { stroke: var(--color-accent); stroke-width: 2; }
+  [data-sel="100"] .node[data-r~="100"] rect, [data-sel="200"] .node[data-r~="200"] rect, [data-sel="un"] .node[data-r~="un"] rect { stroke: var(--color-ink); stroke-width: 1.5; }
+  [data-sel="100"] .node[data-r~="100"] text, [data-sel="200"] .node[data-r~="200"] text, [data-sel="un"] .node[data-r~="un"] text { fill: var(--color-ink); }
+</style>

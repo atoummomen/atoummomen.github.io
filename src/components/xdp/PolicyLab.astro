@@ -1,0 +1,352 @@
+---
+/*
+  Interactive model of the lab topology from containerlab/xdp-vlan-policy-filter.clab.yml:
+  node1 eth1 — filter-switch (eth1 [XDP] → br0 → eth2 [XDP]) — node2 eth1,
+  with VLAN 100 (10.100.0.0/24) and VLAN 200 (10.200.0.0/24) on both hosts.
+
+  XDP runs on ingress, so requests (node1 → node2) are judged at filter-switch
+  eth1 and replies (node2 → node1) at eth2. The decision mirrors the C code:
+    baseline: VLAN 100 passes, other tagged VLANs drop, untagged passes
+    dynamic:  vlan_policy lookup — missing key passes, 0 drops, 1 passes
+  Everything here is a simulation for illustration; measured results are on the page below.
+*/
+---
+<figure class="lab" data-lab>
+  <div class="scroll-x">
+  <svg class="topo" viewBox="0 0 1120 380" role="img" aria-labelledby="lab-title lab-desc">
+    <title id="lab-title">Lab topology with XDP on both filter-switch ports</title>
+    <desc id="lab-desc">node1 and node2 each carry VLAN 100 and VLAN 200 sub-interfaces. They connect to filter-switch, a Linux bridge br0 with XDP attached on eth1 and eth2. Frames are judged by XDP on ingress, before bridge forwarding.</desc>
+
+    <!-- node1 -->
+    <rect class="host" x="20" y="100" width="230" height="190" rx="10" />
+    <text class="t-title" x="40" y="132">node1</text>
+    <rect class="chip v100" x="40" y="150" width="190" height="46" rx="6" />
+    <text class="t-code" x="54" y="170">eth1.100</text><text class="t-code t-dim" x="54" y="187">10.100.0.1/24</text>
+    <rect class="chip v200" x="40" y="206" width="190" height="46" rx="6" />
+    <text class="t-code" x="54" y="226">eth1.200</text><text class="t-code t-dim" x="54" y="243">10.200.0.1/24</text>
+    <path class="wire" d="M230 173 C 244 173, 240 200, 250 200 M230 229 C 244 229, 240 200, 250 200" />
+    <circle class="port" cx="250" cy="200" r="6" /><text class="t-code t-dim" x="258" y="226">eth1</text>
+
+    <!-- links -->
+    <path class="wire" d="M256 200 H374" />
+    <path class="wire" d="M746 200 H864" />
+
+    <!-- filter-switch -->
+    <rect class="switch" x="380" y="50" width="360" height="290" rx="12" />
+    <text class="t-title" x="400" y="82">filter-switch</text>
+    <text class="t-small t-dim" x="400" y="102">enforcement point</text>
+    <circle class="port" cx="380" cy="200" r="6" /><circle class="port" cx="740" cy="200" r="6" />
+    <path class="wire" d="M438 200 H480 M640 200 H682" />
+    <rect class="gate" x="392" y="140" width="46" height="120" rx="6" />
+    <rect class="gate" x="682" y="140" width="46" height="120" rx="6" />
+    <text class="t-gate" x="415" y="130" text-anchor="middle">XDP</text>
+    <text class="t-gate" x="705" y="130" text-anchor="middle">XDP</text>
+    <text class="t-code t-dim" x="415" y="282" text-anchor="middle">eth1</text>
+    <text class="t-code t-dim" x="705" y="282" text-anchor="middle">eth2</text>
+    <rect class="bridge" x="480" y="172" width="160" height="56" rx="8" />
+    <text class="t-code" x="560" y="196" text-anchor="middle">br0</text>
+    <text class="t-small t-dim" x="560" y="214" text-anchor="middle">Linux bridge</text>
+    <text class="t-small t-dim" x="560" y="318" text-anchor="middle">XDP judges each frame on ingress, before bridge forwarding</text>
+
+    <!-- node2 -->
+    <rect class="host" x="870" y="100" width="230" height="190" rx="10" />
+    <text class="t-title" x="890" y="132">node2</text>
+    <rect class="chip v100" x="890" y="150" width="190" height="46" rx="6" />
+    <text class="t-code" x="904" y="170">eth1.100</text><text class="t-code t-dim" x="904" y="187">10.100.0.2/24</text>
+    <rect class="chip v200" x="890" y="206" width="190" height="46" rx="6" />
+    <text class="t-code" x="904" y="226">eth1.200</text><text class="t-code t-dim" x="904" y="243">10.200.0.2/24</text>
+    <circle class="port" cx="870" cy="200" r="6" /><text class="t-code t-dim" x="830" y="226">eth1</text>
+
+    <!-- direction hints -->
+    <text class="t-small t-dim" x="315" y="186" text-anchor="middle">request →</text>
+    <text class="t-small t-dim" x="805" y="226" text-anchor="middle">← reply</text>
+
+    <g data-packets></g>
+  </svg>
+  </div>
+
+  <ul class="legend" aria-hidden="true">
+    <li><span class="dot d100"></span>VLAN 100 frame</li>
+    <li><span class="dot d200"></span>VLAN 200 frame</li>
+    <li><span class="dot dun"></span>untagged frame</li>
+    <li><span class="x">×</span>XDP_DROP</li>
+  </ul>
+
+  <div class="panel">
+    <section class="box">
+      <h3 class="label">Mode</h3>
+      <div class="seg" role="group" aria-label="Program mode">
+        <button type="button" data-mode="baseline" aria-pressed="false">Baseline</button>
+        <button type="button" data-mode="dynamic" aria-pressed="true">Dynamic</button>
+      </div>
+      <p class="note" data-mode-note></p>
+    </section>
+
+    <section class="box">
+      <h3 class="label">vlan_policy <span class="code">BPF_MAP_TYPE_HASH</span></h3>
+      <table class="map">
+        <tbody>
+          {[100, 200].map((v) => (
+            <tr data-vlan={v}>
+              <th scope="row">VLAN {v}</th>
+              <td class="val" data-val></td>
+              <td>
+                <div class="seg seg-sm" role="group" aria-label={`Policy for VLAN ${v}`}>
+                  <button type="button" data-set="block" aria-pressed="false">block</button>
+                  <button type="button" data-set="pass" aria-pressed="false">pass</button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p class="note" data-map-note></p>
+    </section>
+
+    <section class="box">
+      <h3 class="label">Counters <span class="code">PERCPU_ARRAY</span></h3>
+      <table class="counters">
+        <thead><tr><th></th><th>seen</th><th>pass</th><th>drop</th></tr></thead>
+        <tbody>
+          {[['100', 'VLAN 100'], ['200', 'VLAN 200'], ['4096', 'untagged']].map(([k, name]) => (
+            <tr data-key={k}><th scope="row">{name}</th><td data-c="seen">0</td><td data-c="pass">0</td><td data-c="drop">0</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <div class="term" aria-live="polite">
+    <span class="prompt" aria-hidden="true">$</span>
+    <code data-cmd></code>
+    <span class="attached" data-attached></span>
+  </div>
+  <figcaption class="caption">Simulation of the lab's behaviour, for illustration. The measured results are further down the page.</figcaption>
+</figure>
+
+<script>
+  const NS = 'http://www.w3.org/2000/svg';
+  for (const lab of document.querySelectorAll<HTMLElement>('[data-lab]')) {
+    const layer = lab.querySelector('[data-packets]')!;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Lab state. Dynamic mode starts as the validation script leaves it: VLAN 200 blocked.
+    let mode: 'baseline' | 'dynamic' = 'dynamic';
+    const policy: Record<number, number | undefined> = { 100: undefined, 200: 0 };
+    const counters: Record<string, { seen: number; pass: number; drop: number }> = {};
+    const resetCounters = () => ['100', '200', '4096'].forEach((k) => (counters[k] = { seen: 0, pass: 0, drop: 0 }));
+    resetCounters();
+
+    // Same decision as the BPF programs.
+    const decide = (vlan: number | null) => {
+      if (vlan === null) return true; // untagged: key 4096, always passed
+      if (mode === 'baseline') return vlan === 100;
+      const v = policy[vlan];
+      return v === undefined || v === 1; // missing key or 1 passes; 0 (or any other value) drops
+    };
+
+    // ---- Panel rendering ----
+    const cmd = lab.querySelector('[data-cmd]')!;
+    const attached = lab.querySelector('[data-attached]')!;
+    const render = () => {
+      lab.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+      lab.querySelector('[data-mode-note]')!.textContent = mode === 'baseline'
+        ? 'vlan_filter.bpf.c: static allowlist compiled in. VLAN 100 passes; other tagged VLANs drop.'
+        : 'vlan_filter_dynamic.bpf.c: the decision comes from the vlan_policy map.';
+      lab.querySelector('[data-map-note]')!.textContent = mode === 'baseline'
+        ? 'Not used in baseline mode.'
+        : 'Missing key passes. 0 drops, 1 passes, any other value drops (fail closed).';
+      lab.querySelectorAll<HTMLTableRowElement>('.map tr').forEach((tr) => {
+        const vlan = Number(tr.dataset.vlan), v = policy[vlan];
+        tr.querySelector('[data-val]')!.textContent = mode === 'baseline' ? (vlan === 100 ? 'pass (static)' : 'drop (static)') : v === undefined ? 'no entry → pass' : v === 0 ? '0 · drop' : '1 · pass';
+        tr.querySelectorAll<HTMLButtonElement>('[data-set]').forEach((b) => {
+          b.disabled = mode === 'baseline';
+          b.setAttribute('aria-pressed', String(mode === 'dynamic' && ((b.dataset.set === 'block' && v === 0) || (b.dataset.set === 'pass' && v === 1))));
+        });
+      });
+      renderCounters();
+    };
+    const renderCounters = () => {
+      lab.querySelectorAll<HTMLTableRowElement>('.counters tbody tr').forEach((tr) => {
+        const c = counters[tr.dataset.key!];
+        (['seen', 'pass', 'drop'] as const).forEach((f) => (tr.querySelector(`[data-c="${f}"]`)!.textContent = String(c[f])));
+      });
+    };
+    const say = (command: string, note: string) => { cmd.textContent = command; attached.textContent = note; };
+
+    lab.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+      const next = b.dataset.mode as typeof mode;
+      if (next === mode) return;
+      mode = next;
+      resetCounters(); // the other program pins its own maps
+      say(mode === 'baseline' ? './scripts/attach-xdp.sh' : './scripts/attach-xdp-dynamic.sh',
+        mode === 'baseline' ? 'attached xdp_vlan_filter on eth1, eth2' : 'attached xdp_vlan_filter_dynamic on eth1, eth2');
+      render(); refreshStill();
+    }));
+    lab.querySelectorAll<HTMLTableRowElement>('.map tr').forEach((tr) => tr.querySelectorAll<HTMLButtonElement>('[data-set]').forEach((b) => b.addEventListener('click', () => {
+      const vlan = Number(tr.dataset.vlan);
+      policy[vlan] = b.dataset.set === 'block' ? 0 : 1;
+      say(`./scripts/vlan-policy.sh ${b.dataset.set} ${vlan}`, 'map updated · same program still attached, not reloaded');
+      render(); refreshStill();
+    })));
+    say('./scripts/vlan-policy.sh block 200', 'map updated · same program still attached, not reloaded');
+    render();
+
+    // ---- Packets ----
+    type Pkt = { el: SVGGElement; vlan: number | null; dir: 1 | -1; x: number; judged: boolean; dropping: number };
+    const lane = (dir: 1 | -1) => (dir === 1 ? 192 : 208);
+    const gateX = (dir: 1 | -1) => (dir === 1 ? 415 : 705);
+    const cls = (vlan: number | null) => (vlan === 100 ? 'p100' : vlan === 200 ? 'p200' : 'pun');
+    const make = (vlan: number | null, dir: 1 | -1, x: number) => {
+      const g = document.createElementNS(NS, 'g') as SVGGElement;
+      const c = document.createElementNS(NS, 'circle');
+      c.setAttribute('r', '6.5');
+      c.setAttribute('class', `pkt ${cls(vlan)}`);
+      g.appendChild(c);
+      g.setAttribute('transform', `translate(${x} ${lane(dir)})`);
+      layer.appendChild(g);
+      return g;
+    };
+    const dropMark = (g: SVGGElement) => {
+      const t = document.createElementNS(NS, 'text');
+      t.setAttribute('class', 'xmark');
+      t.setAttribute('x', '0'); t.setAttribute('y', '-14'); t.setAttribute('text-anchor', 'middle');
+      t.textContent = '×';
+      g.appendChild(t);
+    };
+
+    // Reduced motion: a still picture of the current policy, one frame of each kind at its fate.
+    const refreshStill = () => {
+      if (!reduce) return;
+      layer.replaceChildren();
+      ([[100, 1], [200, 1], [null, 1]] as [number | null, 1][]).forEach(([vlan], i) => {
+        const ok = decide(vlan);
+        const g = make(vlan, 1, ok ? 600 + i * 40 : 415);
+        if (!ok) { g.querySelector('circle')!.classList.add('dropped'); dropMark(g); }
+      });
+    };
+    if (reduce) { refreshStill(); continue; }
+
+    const pkts: Pkt[] = [];
+    const spawn = (vlan: number | null, dir: 1 | -1) => pkts.push({ el: make(vlan, dir, dir === 1 ? 256 : 864), vlan, dir, x: dir === 1 ? 256 : 864, judged: false, dropping: 0 });
+    const schedule: [number | null, number, number][] = [[100, 1.6, 0], [200, 1.6, 0.8], [null, 6.5, 3.2]]; // [vlan, every s, offset s]
+    let last = 0, clock = 0, running = false;
+    const step = (t: number) => {
+      const dt = last ? Math.min((t - last) / 1000, 0.05) : 0;
+      last = t;
+      const before = clock;
+      clock += dt;
+      schedule.forEach(([vlan, every, off]) => { if (Math.floor((clock - off) / every) > Math.floor((before - off) / every) && clock > off) spawn(vlan, 1); });
+
+      for (let i = pkts.length - 1; i >= 0; i--) {
+        const p = pkts[i];
+        if (p.dropping) {
+          p.dropping -= dt;
+          p.el.style.opacity = String(Math.max(0, p.dropping / 0.7));
+          if (p.dropping <= 0) { p.el.remove(); pkts.splice(i, 1); }
+          continue;
+        }
+        p.x += p.dir * 170 * dt;
+        if (!p.judged && (p.dir === 1 ? p.x >= gateX(1) : p.x <= gateX(-1))) {
+          p.judged = true;
+          const key = p.vlan === null ? '4096' : String(p.vlan);
+          counters[key].seen++;
+          if (decide(p.vlan)) counters[key].pass++;
+          else { counters[key].drop++; p.x = gateX(p.dir); p.dropping = 0.7; p.el.querySelector('circle')!.classList.add('dropped'); dropMark(p.el); }
+          renderCounters();
+        }
+        p.el.setAttribute('transform', `translate(${p.x.toFixed(1)} ${lane(p.dir)})`);
+        if (p.dir === 1 && p.x >= 864 && !p.dropping) { p.el.remove(); pkts.splice(i, 1); spawn(p.vlan, -1); } // node2 answers
+        else if (p.dir === -1 && p.x <= 256) { p.el.remove(); pkts.splice(i, 1); }
+      }
+      if (running) requestAnimationFrame(step);
+    };
+    new IntersectionObserver(([e]) => {
+      if (e.isIntersecting && !running) { running = true; last = 0; requestAnimationFrame(step); }
+      else if (!e.isIntersecting) running = false;
+    }).observe(lab);
+  }
+</script>
+
+<style>
+  .lab { margin: 0; display: grid; gap: var(--space-5); }
+  /* Phones: the diagram keeps a readable size and scrolls sideways inside its frame. */
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); }
+  .topo { display: block; width: 100%; min-width: 46rem; height: auto; background: var(--color-paper-deep); }
+
+  .host { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .switch { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .chip { stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .v100 { fill: var(--wash-blue); }
+  .v200 { fill: var(--wash-peach); }
+  .gate { fill: var(--wash-sage); stroke: var(--wash-sage-ink); stroke-width: var(--stroke-diagram); }
+  .bridge { fill: var(--color-paper-deep); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .wire { fill: none; stroke: var(--color-line); stroke-width: var(--stroke-diagram); }
+  .port { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .t-title { font-family: var(--font-display); font-size: 22px; fill: var(--color-ink); }
+  .t-code { font-family: var(--font-code); font-size: 13px; fill: var(--color-ink); }
+  .t-small { font-family: var(--font-label); font-size: 12px; fill: var(--color-ink); }
+  .t-dim { fill: var(--color-graphite); }
+  .t-gate { font-family: var(--font-label); font-size: 12px; letter-spacing: var(--tracking-label); fill: var(--wash-sage-ink); }
+
+  .topo :global(.pkt) { stroke: var(--color-paper); stroke-width: 2; }
+  .topo :global(.p100) { fill: var(--wash-blue-ink); }
+  .topo :global(.p200) { fill: var(--wash-peach-ink); }
+  .topo :global(.pun) { fill: var(--color-paper); stroke: var(--color-graphite); stroke-width: 1.5; }
+  .topo :global(.dropped) { fill: var(--color-paper); stroke: var(--color-accent); stroke-width: 1.5; }
+  .topo :global(.xmark) { font-family: var(--font-label); font-size: 18px; fill: var(--color-accent); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: var(--space-5); margin: 0; padding: 0; list-style: none; font-family: var(--font-label); font-size: var(--text-xs); color: var(--color-graphite); }
+  .legend li { display: inline-flex; align-items: center; gap: var(--space-2); }
+  .dot { width: 0.75rem; height: 0.75rem; border-radius: 50%; display: inline-block; }
+  .d100 { background: var(--wash-blue-ink); }
+  .d200 { background: var(--wash-peach-ink); }
+  .dun { border: 1.5px solid var(--color-graphite); }
+  .x { color: var(--color-accent); font-size: var(--text-md); line-height: 1; }
+
+  .panel { display: grid; gap: var(--space-4); }
+  @media (min-width: 60rem) { .panel { grid-template-columns: 1fr 1.25fr 1.25fr; } }
+  .box { border-top: var(--stroke-hairline) solid var(--color-ink); padding-top: var(--space-3); }
+  .box h3 { margin: 0 0 var(--space-3); color: var(--color-ink); font-weight: 500; }
+  .code { font-family: var(--font-code); font-size: 0.75rem; letter-spacing: 0; text-transform: none; color: var(--color-graphite); margin-left: var(--space-2); }
+  .note { margin: var(--space-3) 0 0; font-size: var(--text-xs); line-height: 1.5; color: var(--color-graphite); }
+
+  .seg { display: inline-flex; border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); overflow: hidden; }
+  .seg button {
+    font-family: var(--font-label);
+    font-size: var(--text-sm);
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    background: transparent;
+    color: var(--color-ink);
+    cursor: pointer;
+  }
+  .seg button + button { border-left: var(--stroke-hairline) solid var(--color-ink); }
+  .seg button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }
+  .seg button:disabled { color: var(--color-graphite); cursor: not-allowed; }
+  .seg-sm button { font-size: var(--text-xs); padding: var(--space-1) var(--space-3); }
+
+  table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+  th, td { padding: var(--space-2) 0; text-align: left; border-bottom: var(--stroke-hairline) solid var(--color-rule); }
+  th { font-family: var(--font-label); font-weight: 500; font-size: var(--text-xs); color: var(--color-ink); }
+  .map td { padding-left: var(--space-3); }
+  .map .val { font-family: var(--font-code); font-size: var(--text-xs); color: var(--color-graphite); white-space: nowrap; }
+  .counters td, .counters thead th { text-align: right; font-family: var(--font-code); font-variant-numeric: tabular-nums; }
+  .counters thead th { font-family: var(--font-label); color: var(--color-graphite); font-weight: 400; }
+
+  .term {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-ink);
+    color: var(--color-paper);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-code);
+    font-size: var(--text-xs);
+  }
+  .prompt { color: var(--wash-sage); }
+  .attached { color: var(--wash-sand); margin-left: auto; }
+  .caption { font-size: var(--text-xs); color: var(--color-graphite); }
+</style>

@@ -1,15 +1,15 @@
 ---
 // Top bar. Section anchors point at sections still to be built; CV link stays out until a PDF exists.
 const links = [
-  { href: '#projects', label: 'Projects' },
-  { href: '#research', label: 'Research' },
-  { href: '#about', label: 'About' },
-  { href: '#contact', label: 'Contact' },
+  { href: '/#projects', label: 'Projects' },
+  { href: '/#research', label: 'Research' },
+  { href: '/#about', label: 'About' },
+  { href: '/#contact', label: 'Contact' },
 ];
 ---
 <header class="nav">
   <div class="wrap bar">
-    <a class="mark" href="#main">Mo'men Atoum</a>
+    <a class="mark" href="/">Mo'men Atoum</a>
     <nav aria-label="Main">
       <ul>
         {links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
