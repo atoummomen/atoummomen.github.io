@@ -1,0 +1,289 @@
+---
+/*
+  "Build a container, one primitive at a time."
+  Steps follow scripts/engine (namespaces → private mounts → pivot_root → kernel
+  filesystems → hostname → exec), then the host-side wiring from
+  scripts/lab-walkthrough.sh and docs/05-networking-and-nat.md (veth + br0, then
+  forwarding + MASQUERADE). Each step lights its part of the drawing and updates
+  what the process can see. Labels and addresses come from the repo's drawio.
+*/
+const steps = [
+  { t: 'Create namespaces', who: 'engine', cmd: 'unshare --fork --pid --net --mount --uts --ipc --mount-proc',
+    note: 'Five namespaces at once: the process gets its own process tree, network stack, mount table, hostname and IPC objects.' },
+  { t: 'Keep mounts private', who: 'engine', cmd: 'mount --make-rprivate /',
+    note: 'Mount changes made inside the container no longer propagate back to the host.' },
+  { t: 'Switch the root', who: 'engine', cmd: 'mount --bind $ROOTFS $ROOTFS\ncd $ROOTFS\npivot_root . oldroot\numount -l /oldroot\nrmdir /oldroot',
+    note: 'The prepared Ubuntu rootfs becomes /. The old host root is unmounted and removed, so it is no longer reachable.' },
+  { t: 'Mount kernel filesystems', who: 'engine', cmd: 'mount -t proc proc /proc\nmount -t sysfs sys /sys\nmount -t tmpfs tmpfs /tmp',
+    note: 'Fresh /proc, /sys and /tmp restore the kernel interfaces a program expects, scoped to the container.' },
+  { t: 'Set the hostname', who: 'engine', cmd: 'hostname container1',
+    note: 'The UTS namespace lets the container rename itself without touching the host.' },
+  { t: 'Hand over with exec', who: 'engine', cmd: 'exec "$@"',
+    note: 'The target program replaces the engine and becomes PID 1. No extra parent remains, and the container lives exactly as long as the program.' },
+  { t: 'Wire the network', who: 'host', cmd: 'ip link add br0 type bridge\nip addr add 10.10.0.1/24 dev br0\nip link add veth-host type veth peer name veth-cont\nip link set veth-host master br0\nip link set veth-cont netns <container-pid>\n# inside the container\nip addr add 10.10.0.2/24 dev veth-cont\nip route add default via 10.10.0.1',
+    note: 'A veth pair crosses the namespace boundary. Its host end joins br0, which becomes the container\'s gateway.' },
+  { t: 'Route and translate', who: 'host', cmd: 'sysctl -w net.ipv4.ip_forward=1\niptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE',
+    note: 'The host forwards container traffic and rewrites its source to the host address on the way out of eth0.' },
+];
+// What the process sees, row by row. Index = number of steps applied (0 = before unshare).
+const view = {
+  PID: ['one of many host processes', 'own PID namespace', '', '', '', '', 'target program is PID 1', '', ''],
+  Hostname: ['ccompute1', 'own UTS namespace, still ccompute1', '', '', '', 'container1', '', '', ''],
+  'Root ( / )': ['host filesystem', '', '', 'Ubuntu rootfs; host root detached', '', '', '', '', ''],
+  Mounts: ['host mount table', 'own mount namespace', 'private: changes stay inside', '', '/proc, /sys, /tmp of its own', '', '', '', ''],
+  Network: ['host interfaces', 'own network stack, only lo', '', '', '', '', '', 'veth-cont 10.10.0.2/24, gateway 10.10.0.1', 'outbound through NAT on eth0'],
+};
+// Resolve "unchanged" cells, and mark which row changed at each step.
+const rows = Object.entries(view).map(([k, vals]) => {
+  const out: { v: string; changed: boolean }[] = [];
+  vals.forEach((v, i) => out.push({ v: v || out[i - 1].v, changed: !!v && i > 0 }));
+  return { k, out };
+});
+---
+<div class="stepper" data-stepper data-step="0">
+  <div class="scroll-x">
+    <svg class="draw" viewBox="0 0 880 460" role="img" aria-labelledby="eng-t">
+      <title id="eng-t">Host ccompute1 (192.168.56.111) running one container: five namespaces around the target process, private mounts, a pivoted Ubuntu root, its own /proc, /sys and /tmp, hostname container1, and PID 1. A veth pair joins it to bridge br0 (10.10.0.1/24); the host routes and applies NAT before eth0.</title>
+
+      <rect class="host" x="20" y="20" width="740" height="420" rx="14" />
+      <text class="h-title" x="44" y="54">ccompute1</text>
+      <text class="h-sub" x="160" y="54">192.168.56.111</text>
+
+      <!-- Container boundary and namespaces (step 1) -->
+      <g data-s="1">
+        <rect class="ctr" x="56" y="84" width="350" height="320" rx="12" />
+        <text class="lbl" x="76" y="112">container1</text>
+        {['PID', 'NET', 'MNT', 'UTS', 'IPC'].map((n, i) => (
+          <g class="ns"><rect x={76 + i * 62} y="126" width="54" height="26" rx="13" /><text x={103 + i * 62} y="144" text-anchor="middle">{n}</text></g>
+        ))}
+      </g>
+
+      <!-- The process (step 6 makes it PID 1) -->
+      <g class="proc">
+        <circle class="proc-ring" cx="231" cy="250" r="54" data-s="6" />
+        <circle class="proc-core" cx="231" cy="250" r="40" />
+        <text class="proc-t" x="231" y="246" text-anchor="middle" data-proc>process</text>
+        <text class="proc-s" x="231" y="266" text-anchor="middle" data-proc-sub>bash</text>
+      </g>
+
+      <!-- Private mounts (2), root (3), kernel fs (4), hostname (5) -->
+      <g data-s="2"><rect class="chip" x="76" y="330" width="96" height="28" rx="4" /><text class="chip-t" x="124" y="349" text-anchor="middle">rprivate</text></g>
+      <g data-s="3">
+        <rect class="chip chip-root" x="180" y="330" width="96" height="28" rx="4" /><text class="chip-t" x="228" y="349" text-anchor="middle">/ = rootfs</text>
+        <text class="ghost-t" x="180" y="380">Ubuntu rootfs · old root unmounted</text>
+      </g>
+      <g data-s="4">
+        {['/proc', '/sys', '/tmp'].map((m, i) => (
+          <g><rect class="chip" x="308" y={198 + i * 34} width="78" height="26" rx="4" /><text class="chip-t" x="347" y={216 + i * 34} text-anchor="middle">{m}</text></g>
+        ))}
+      </g>
+      <g data-s="5"><rect class="tag" x="288" y="96" width="104" height="24" rx="12" /><text class="tag-t" x="340" y="113" text-anchor="middle">container1</text></g>
+
+      <!-- Network (7): veth pair to br0 -->
+      <g data-s="7">
+        <rect class="chip chip-net" x="300" y="300" width="96" height="40" rx="4" />
+        <text class="chip-t" x="348" y="316" text-anchor="middle">veth-cont</text>
+        <text class="chip-t chip-dim" x="348" y="331" text-anchor="middle">10.10.0.2/24</text>
+        <path class="wire" d="M396 320 C 440 320, 440 236, 486 236" />
+        <text class="wire-t" x="432" y="268">veth</text>
+        <rect class="box box-net" x="486" y="206" width="160" height="60" rx="8" />
+        <text class="box-t" x="566" y="232" text-anchor="middle">br0</text>
+        <text class="box-s" x="566" y="252" text-anchor="middle">10.10.0.1/24 · gateway</text>
+        <text class="wire-t" x="458" y="230">veth-host</text>
+      </g>
+
+      <!-- Routing + NAT (8), uplink and outside -->
+      <g data-s="8">
+        <path class="wire flow" d="M566 266 V306" />
+        <rect class="box box-nat" x="486" y="306" width="160" height="60" rx="8" />
+        <text class="box-t" x="566" y="332" text-anchor="middle">routing + NAT</text>
+        <text class="box-s" x="566" y="352" text-anchor="middle">ip_forward · MASQUERADE</text>
+        <path class="wire flow" d="M646 336 H760" />
+        <circle class="port" cx="760" cy="336" r="6" />
+        <text class="box-s" x="752" y="324" text-anchor="end">eth0</text>
+        <path class="wire flow" d="M766 336 H800" />
+        <rect class="box" x="800" y="306" width="72" height="60" rx="8" />
+        <text class="box-s" x="836" y="332" text-anchor="middle">external</text>
+        <text class="box-s" x="836" y="348" text-anchor="middle">network</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="side">
+    <ol class="steps" aria-label="Runtime steps">
+      {steps.map((s, i) => (
+        <li><button type="button" data-go={i + 1}><span class="s-n">{String(i + 1).padStart(2, '0')}</span><span class="s-t">{s.t}</span><span class="s-who">{s.who}</span></button></li>
+      ))}
+    </ol>
+    <div class="nav">
+      <button type="button" class="nav-btn" data-prev>← Back</button>
+      <button type="button" class="nav-btn nav-next" data-next>Next step →</button>
+    </div>
+  </div>
+
+  <div class="detail">
+    <div class="cmd-block">
+      <p class="label" data-who>before the runtime runs</p>
+      <pre><code data-cmd># a normal process on ccompute1</code></pre>
+      <p class="note" data-note>Press "Next step" to build the container one kernel primitive at a time.</p>
+    </div>
+    <table class="sees">
+      <caption class="label">What the process sees</caption>
+      <tbody>
+        {rows.map((r) => (
+          <tr data-row={r.k}><th scope="row">{r.k}</th><td data-cell>{r.out[0].v}</td></tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <script type="application/json" data-steps set:html={JSON.stringify({ steps, rows })} />
+</div>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-stepper]')) {
+    const { steps, rows } = JSON.parse(root.querySelector('[data-steps]')!.textContent!) as {
+      steps: { t: string; who: string; cmd: string; note: string }[];
+      rows: { k: string; out: { v: string; changed: boolean }[] }[];
+    };
+    const last = steps.length;
+    const show = (n: number) => {
+      root.dataset.step = String(n);
+      // Drawing: parts up to step n are built, step n is highlighted, later ones are ghosts.
+      root.querySelectorAll<SVGElement>('[data-s]').forEach((el) => {
+        const s = Number(el.dataset.s);
+        el.classList.toggle('built', s <= n);
+        el.classList.toggle('now', s === n);
+      });
+      root.querySelector('[data-proc]')!.textContent = n >= 6 ? 'PID 1' : 'process';
+      root.querySelector('[data-proc-sub]')!.textContent = n >= 6 ? 'target program' : 'bash';
+      // Step list and controls.
+      root.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.setAttribute('aria-current', String(Number(b.dataset.go) === n)));
+      (root.querySelector('[data-prev]') as HTMLButtonElement).disabled = n === 0;
+      const next = root.querySelector('[data-next]') as HTMLButtonElement;
+      next.textContent = n === last ? 'Start again ↺' : 'Next step →';
+      // Command and note.
+      const s = steps[n - 1];
+      root.querySelector('[data-who]')!.textContent = s ? `Step ${String(n).padStart(2, '0')} · ${s.who === 'host' ? 'run on the host' : 'scripts/engine'}` : 'before the runtime runs';
+      root.querySelector('[data-cmd]')!.textContent = s ? s.cmd : '# a normal process on ccompute1';
+      root.querySelector('[data-note]')!.textContent = s ? s.note : 'Press "Next step" to build the container one kernel primitive at a time.';
+      // What the process sees.
+      rows.forEach((r) => {
+        const tr = root.querySelector<HTMLTableRowElement>(`[data-row="${CSS.escape(r.k)}"]`)!;
+        tr.querySelector('[data-cell]')!.textContent = r.out[n].v;
+        tr.classList.toggle('changed', r.out[n].changed);
+      });
+    };
+    root.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.addEventListener('click', () => show(Number(b.dataset.go))));
+    root.querySelector('[data-prev]')!.addEventListener('click', () => show(Math.max(0, Number(root.dataset.step) - 1)));
+    root.querySelector('[data-next]')!.addEventListener('click', () => { const n = Number(root.dataset.step); show(n === last ? 0 : n + 1); });
+    show(0);
+  }
+</script>
+
+<style>
+  .stepper { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  @media (min-width: 64rem) {
+    .stepper { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); align-items: start; }
+    .detail { grid-column: 1 / -1; }
+  }
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  .draw { display: block; width: 100%; min-width: 44rem; height: auto; }
+
+  /* Drawing: ghosts until built; the current step is outlined in the accent. */
+  .draw [data-s] { opacity: 0.12; transition: opacity 400ms var(--ease-out); }
+  .draw [data-s].built { opacity: 1; }
+  .draw .now rect, .draw .now circle.proc-ring { stroke: var(--color-accent); stroke-width: 2; }
+  @media (prefers-reduced-motion: reduce) { .draw [data-s] { transition: none; } }
+
+  .host { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .h-title { font-family: var(--font-display); font-size: 22px; fill: var(--color-ink); }
+  .h-sub { font-family: var(--font-code); font-size: 13px; fill: var(--color-graphite); }
+  .ctr { fill: var(--wash-sand); fill-opacity: 0.45; stroke: var(--wash-sand-ink); stroke-width: var(--stroke-diagram); stroke-dasharray: 6 5; }
+  .lbl { font-family: var(--font-label); font-size: 12px; letter-spacing: var(--tracking-label); text-transform: uppercase; fill: var(--wash-sand-ink); }
+  .ns rect { fill: var(--wash-sand); stroke: var(--wash-sand-ink); stroke-width: var(--stroke-hairline); }
+  .ns text { font-family: var(--font-code); font-size: 12px; fill: var(--color-ink); }
+  .proc-ring { fill: none; stroke: var(--color-accent); stroke-width: 1.5; stroke-dasharray: 3 4; }
+  .proc-core { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .proc-t { font-family: var(--font-display); font-size: 17px; fill: var(--color-ink); }
+  .proc-s { font-family: var(--font-code); font-size: 11px; fill: var(--color-graphite); }
+  .chip { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .chip-root { fill: var(--wash-sand); }
+  .chip-net { fill: var(--wash-blue); }
+  .chip-t { font-family: var(--font-code); font-size: 12px; fill: var(--color-ink); }
+  .chip-dim { fill: var(--color-graphite); }
+  .ghost-t { font-family: var(--font-label); font-size: 11px; fill: var(--color-graphite); }
+  .tag { fill: var(--color-ink); }
+  .tag-t { font-family: var(--font-code); font-size: 12px; fill: var(--color-paper); }
+  .wire { fill: none; stroke: var(--color-line); stroke-width: var(--stroke-diagram); }
+  .flow { stroke: var(--color-accent); stroke-dasharray: 5 5; }
+  .wire-t { font-family: var(--font-code); font-size: 11px; fill: var(--color-graphite); }
+  .box { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .box-net { fill: var(--wash-blue); }
+  .box-nat { fill: var(--wash-sage); }
+  .box-t { font-family: var(--font-code); font-size: 15px; fill: var(--color-ink); }
+  .box-s { font-family: var(--font-label); font-size: 11px; fill: var(--color-graphite); }
+  .port { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+
+  /* Step list */
+  .steps { margin: 0; padding: 0; list-style: none; display: grid; }
+  .steps button {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 2.25rem 1fr auto;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-2);
+    border: 0;
+    border-top: var(--stroke-hairline) solid var(--color-rule);
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    color: var(--color-graphite);
+  }
+  .steps li:last-child button { border-bottom: var(--stroke-hairline) solid var(--color-rule); }
+  .steps button:hover { color: var(--color-ink); }
+  .steps button[aria-current="true"] { color: var(--color-ink); background: var(--color-paper-deep); }
+  .steps button[aria-current="true"] .s-n { color: var(--color-accent); }
+  .s-n { font-family: var(--font-label); font-size: var(--text-xs); letter-spacing: var(--tracking-label); }
+  .s-t { font-family: var(--font-display); font-size: var(--text-md); }
+  .s-who { font-family: var(--font-label); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: var(--tracking-label); }
+  .nav { display: flex; gap: var(--space-3); margin-top: var(--space-4); }
+  .nav-btn {
+    font-family: var(--font-label);
+    font-size: var(--text-sm);
+    padding: var(--space-3) var(--space-4);
+    border: var(--stroke-hairline) solid var(--color-ink);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-ink);
+    cursor: pointer;
+  }
+  .nav-next { flex: 1; background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
+  .nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Command + what the process sees */
+  .detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  @media (min-width: 48rem) { .detail { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .cmd-block .label { margin: 0 0 var(--space-3); color: var(--color-accent); }
+  .cmd-block pre {
+    margin: 0;
+    min-height: 9.5rem;
+    overflow-x: auto;
+    padding: var(--space-4) var(--space-5);
+    background: var(--color-ink);
+    color: var(--color-paper);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-code);
+    font-size: var(--text-xs);
+    line-height: 1.7;
+  }
+  .note { margin: var(--space-3) 0 0; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+  .sees { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+  .sees caption { text-align: left; margin-bottom: var(--space-3); color: var(--color-ink); }
+  .sees th, .sees td { padding: var(--space-3) var(--space-2); border-bottom: var(--stroke-hairline) solid var(--color-rule); text-align: left; vertical-align: top; }
+  .sees th { width: 7.5rem; font-family: var(--font-label); font-weight: 500; font-size: var(--text-xs); color: var(--color-graphite); }
+  .sees td { font-family: var(--font-code); font-size: var(--text-xs); color: var(--color-ink); transition: background var(--duration-fast); }
+  .sees tr.changed td { background: var(--wash-sand); }
+  .sees tr.changed th { color: var(--color-accent); }
+</style>

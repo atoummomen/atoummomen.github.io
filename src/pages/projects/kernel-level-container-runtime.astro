@@ -1,0 +1,234 @@
+---
+/*
+  Project page: Kernel-Level Container Runtime.
+  Every fact here comes from github.com/atoummomen/kernel-level-container-runtime-with-unshare
+  (README.md, scripts/engine, scripts/lab-walkthrough.sh, docs/, the architecture drawio)
+  and, for the companion lab, github.com/atoummomen/manual-overlayFS-union-filesystem.
+  The repo documents its validation checks but ships no recorded output, so section 05
+  presents them as checks, not as results.
+*/
+import Base from '../../layouts/Base.astro';
+import EngineStepper from '../../components/runtime/EngineStepper.astro';
+import PacketOut from '../../components/runtime/PacketOut.astro';
+
+const repo = 'https://github.com/atoummomen/kernel-level-container-runtime-with-unshare';
+const overlayRepo = 'https://github.com/atoummomen/manual-overlayFS-union-filesystem';
+const stack = ['unshare', 'Linux namespaces', 'pivot_root', 'veth', 'Linux bridge', 'iptables', 'Bash'];
+const facts = [
+  ['Isolation', 'PID, NET, MNT, UTS and IPC namespaces'],
+  ['Root', 'pivot_root into an Ubuntu rootfs'],
+  ['Network', 'veth pair, bridge br0, NAT on eth0'],
+  ['Engine', 'One Bash script that ends in exec'],
+];
+const decisions = [
+  ['exec as the last step', 'The target program replaces the engine process and becomes PID 1. No unnecessary parent remains and signal handling behaves correctly; without exec, the engine itself would stay PID 1.'],
+  ['Private mount propagation first', 'mount --make-rprivate / runs before any other mount, so nothing mounted inside the container propagates back to the host.'],
+  ['pivot_root, then drop the old root', 'The rootfs is bind-mounted onto itself and becomes / through pivot_root. The old root is then lazily unmounted and removed, so the host filesystem is no longer reachable from inside.'],
+  ['Fresh kernel filesystems', 'New /proc, /sys and /tmp mounts restore the interfaces programs expect, scoped to the container instead of borrowed from the host.'],
+  ['A bridge as the gateway', 'br0 holds 10.10.0.1/24 and the host end of the veth pair; the container routes everything through it, like any host behind a router.'],
+  ['Outbound only, replies allowed back', 'MASQUERADE translates traffic leaving eth0. FORWARD accepts br0 → eth0, and eth0 → br0 only for RELATED,ESTABLISHED traffic.'],
+  ['Lifecycle tied to one process', 'Because of exec, the container lives exactly as long as its program. When it exits, the PID and network namespaces and the container mounts go with it.'],
+];
+const checks = [
+  ['Isolation', ['ps aux: the process appears as PID 1', 'hostname: container1, without changing the host', 'mount | grep proc: the container\'s own /proc']],
+  ['Connectivity', ['ping 10.10.0.1: the bridge gateway answers', 'ping 8.8.8.8: routing and NAT work', 'curl https://example.com: a real HTTPS request goes out']],
+  ['Clean exit', ['ip link, bridge link: no leaked veth interfaces', 'lsns: no orphan PID or NET namespaces', 'mount | grep rootfs: no residual mounts']],
+  ['Reproducibility', ['Start, run, exit, clean up, start again, with no manual repair in between.']],
+] as const;
+---
+<Base title="Kernel-Level Container Runtime · Mo'men Atoum" description="A minimal container runtime built directly on Linux namespaces, pivot_root, a veth pair, a bridge and NAT, without Docker.">
+  <article class="project">
+    <header class="wrap head">
+      <p class="label crumb"><a href="/">Projects</a> <span aria-hidden="true">/</span> 02</p>
+      <h1>Kernel-Level Container Runtime</h1>
+      <p class="lede">
+        A minimal container runtime built directly on Linux kernel primitives: namespaces,
+        pivot_root, a veth pair, a bridge and NAT. No Docker, no containerd, no orchestration
+        layer. Just the mechanisms those tools are made of.
+      </p>
+      <div class="head-foot">
+        <dl class="facts">
+          {facts.map(([k, v]) => <div><dt class="label">{k}</dt><dd>{v}</dd></div>)}
+        </dl>
+        <a class="btn btn-primary" href={repo}>View repository on GitHub <span aria-hidden="true">↗</span></a>
+      </div>
+      <ul class="tags" aria-label="Stack">{stack.map((t) => <li>{t}</li>)}</ul>
+    </header>
+
+    <!-- 01 Problem -->
+    <section class="wrap band" aria-labelledby="s-problem">
+      <div class="band-head"><span class="label num">01</span><h2 id="s-problem">Problem</h2></div>
+      <div class="band-body prose">
+        <p>
+          Containers are usually used as black boxes. This project opens one up: it implements and
+          validates container isolation by hand, first as a manual walkthrough, then as a small
+          runtime engine that automates the same steps on one Linux host.
+        </p>
+      </div>
+    </section>
+
+    <!-- 02 Architecture: build it step by step -->
+    <section class="wrap band" aria-labelledby="s-build">
+      <div class="band-head"><span class="label num">02</span><h2 id="s-build">Build a container, one primitive at a time</h2></div>
+      <div class="band-body">
+        <p class="prose intro">
+          The steps below are the runtime's own sequence: six inside <code>scripts/engine</code>, then
+          the two the host performs to give the container a network. Step through them and watch what
+          the process can see change.
+        </p>
+      </div>
+      <div class="band-wide"><EngineStepper /></div>
+    </section>
+
+    <!-- 03 Packet path -->
+    <section class="wrap band" aria-labelledby="s-path">
+      <div class="band-head"><span class="label num">03</span><h2 id="s-path">Follow a ping out</h2></div>
+      <div class="band-body">
+        <p class="prose intro">
+          Container, veth, br0, host IP stack, NAT, eth0, internet. The container never learns the
+          host's address; the host rewrites the packet on the way out and undoes it on the way back.
+        </p>
+      </div>
+      <div class="band-wide"><PacketOut /></div>
+    </section>
+
+    <!-- 04 Key decisions -->
+    <section class="wrap band" aria-labelledby="s-why">
+      <div class="band-head"><span class="label num">04</span><h2 id="s-why">Key decisions, and why</h2></div>
+      <ol class="band-body decisions">
+        {decisions.map(([t, why], i) => (
+          <li><span class="label d-n">{String(i + 1).padStart(2, '0')}</span><h3>{t}</h3><p>{why}</p></li>
+        ))}
+      </ol>
+    </section>
+
+    <!-- 05 Validation -->
+    <section class="wrap band" aria-labelledby="s-check">
+      <div class="band-head"><span class="label num">05</span><h2 id="s-check">Validation</h2></div>
+      <div class="band-body">
+        <div class="checks">
+          {checks.map(([group, items]) => (
+            <div class="check">
+              <h3 class="label">{group}</h3>
+              <ul>{items.map((c) => { const [cmd, ...rest] = c.split(': '); return <li>{rest.length ? <><code>{cmd}</code><span>{rest.join(': ')}</span></> : <span>{cmd}</span>}</li>; })}</ul>
+            </div>
+          ))}
+        </div>
+        <p class="source">The checks as documented in <a href={`${repo}/tree/main/docs`}>docs/04, 05 and 08</a> of the repository.</p>
+      </div>
+    </section>
+
+    <!-- 06 Companion lab -->
+    <section class="wrap band" aria-labelledby="s-overlay">
+      <div class="band-head"><span class="label num">06</span><h2 id="s-overlay">Companion lab: OverlayFS</h2></div>
+      <div class="band-body">
+        <p class="prose intro">
+          The filesystem side, by hand: two containers share one read-only base image through
+          OverlayFS, and each writes only to its own upper layer.
+        </p>
+        <figure class="ofs">
+          <svg viewBox="0 0 760 250" role="img" aria-labelledby="ofs-t">
+            <title id="ofs-t">Two containers, each with its own upperdir and merged view, sharing a single read-only base-image as lowerdir. container1 wrote hello-from-container1.txt to its upperdir, container2 wrote hello-from-container2.txt to its own; the base image is untouched.</title>
+            {[0, 1].map((c) => {
+              const x = 40 + c * 380;
+              return (
+                <g>
+                  <rect class="o-merged" x={x} y="16" width="300" height="48" rx="6" />
+                  <text class="o-t" x={x + 16} y="38">container{c + 1}/merged</text>
+                  <text class="o-s" x={x + 16} y="54">what the container sees as /</text>
+                  <rect class="o-upper" x={x} y="82" width="300" height="48" rx="6" />
+                  <text class="o-t" x={x + 16} y="104">container{c + 1}/upperdir</text>
+                  <text class="o-s" x={x + 16} y="120">hello-from-container{c + 1}.txt</text>
+                  <path class="o-link" d={`M${x + 150} 64V82M${x + 150} 130V176`} />
+                </g>
+              );
+            })}
+            <rect class="o-lower" x="40" y="176" width="680" height="56" rx="6" />
+            <text class="o-t" x="380" y="200" text-anchor="middle">base-image · lowerdir, read-only, shared</text>
+            <text class="o-s" x="380" y="218" text-anchor="middle">untouched after both containers wrote their files</text>
+          </svg>
+          <figcaption>Copy-on-write: reads fall through to the shared lower layer; writes land only in the container's own upper layer. <a href={overlayRepo}>manual-overlayFS-union-filesystem ↗</a></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="repo-band">
+      <div class="wrap repo-inner">
+        <p class="label">Engine, walkthrough, docs and architecture</p>
+        <a class="repo-link" href={repo}>github.com/atoummomen/kernel-level-container-runtime-with-unshare <span aria-hidden="true">↗</span></a>
+        <nav class="pager" aria-label="Projects">
+          <a href="/projects/xdp-vlan-policy-filter">← 01 · XDP/eBPF VLAN Policy Filter</a>
+          <a href="/">Back to home</a>
+        </nav>
+      </div>
+    </section>
+  </article>
+</Base>
+
+<style>
+  .project { padding-bottom: var(--space-9); }
+  code { font-family: var(--font-code); font-size: 0.88em; }
+
+  .head { padding-block: var(--space-8) var(--space-7); display: grid; gap: var(--space-5); }
+  .crumb { margin: 0; color: var(--color-accent); }
+  .crumb a { color: inherit; text-decoration: none; }
+  .crumb a:hover { text-decoration: underline; }
+  h1 { font-size: var(--text-name); max-width: 18ch; }
+  .lede { margin: 0; max-width: 60ch; font-size: var(--text-lg); line-height: var(--leading-text); color: var(--color-graphite); }
+  .head-foot { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-5); padding-top: var(--space-5); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-4) var(--space-6); margin: 0; flex: 1 1 36rem; }
+  .facts dt { color: var(--color-graphite); }
+  .facts dd { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+  .btn { display: inline-flex; gap: var(--space-2); padding: var(--space-3) var(--space-5); border-radius: var(--radius-sm); font-family: var(--font-label); font-size: var(--text-sm); text-decoration: none; }
+  .btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
+  .btn-primary:hover { background: var(--color-ink); }
+  .tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+  .tags li { font-family: var(--font-label); font-size: var(--text-xs); padding: var(--space-1) var(--space-3); border: var(--stroke-hairline) solid var(--color-rule); border-radius: var(--radius-pill); color: var(--color-graphite); }
+
+  .band { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding-block: var(--space-8); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .band-head { display: flex; align-items: baseline; gap: var(--space-4); }
+  .num { color: var(--color-accent); }
+  h2 { font-size: var(--text-role); }
+  .band-wide { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
+  @media (min-width: 64rem) {
+    .band { grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); column-gap: var(--space-7); }
+    .band-head { flex-direction: column; gap: var(--space-2); }
+    .band-wide { grid-column: 1 / -1; }
+  }
+  .prose p, .prose { margin: 0; max-width: 64ch; line-height: var(--leading-text); }
+  .intro { color: var(--color-graphite); }
+
+  .decisions { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-6) var(--space-7); }
+  @media (min-width: 48rem) { .decisions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .decisions li { display: grid; gap: var(--space-2); align-content: start; }
+  .d-n { color: var(--color-accent); }
+  .decisions h3 { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .decisions p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+
+  .checks { display: grid; gap: var(--space-6); }
+  @media (min-width: 48rem) { .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .check h3 { margin: 0 0 var(--space-3); color: var(--color-ink); font-weight: 500; padding-top: var(--space-3); border-top: 2px solid var(--wash-sand-ink); }
+  .check ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); }
+  .check li { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+  .check li code { color: var(--color-ink); overflow-wrap: anywhere; }
+  .check li span { color: var(--color-graphite); }
+  .source { margin: var(--space-5) 0 0; font-size: var(--text-xs); color: var(--color-graphite); }
+
+  .ofs { margin: var(--space-6) 0 0; display: grid; gap: var(--space-3); }
+  .ofs svg { display: block; width: 100%; height: auto; }
+  .ofs figcaption { font-size: var(--text-xs); color: var(--color-graphite); max-width: 70ch; }
+  .o-merged { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .o-upper { fill: var(--wash-blue); stroke: var(--wash-blue-ink); stroke-width: var(--stroke-hairline); }
+  .o-lower { fill: var(--wash-sand); stroke: var(--wash-sand-ink); stroke-width: var(--stroke-diagram); }
+  .o-link { fill: none; stroke: var(--color-line); stroke-width: var(--stroke-hairline); stroke-dasharray: 3 4; }
+  .o-t { font-family: var(--font-code); font-size: 14px; fill: var(--color-ink); }
+  .o-s { font-family: var(--font-label); font-size: 12px; fill: var(--color-graphite); }
+
+  .repo-band { margin-top: var(--space-8); background: var(--color-paper-deep); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .repo-inner { padding-block: var(--space-8); display: grid; gap: var(--space-4); }
+  .repo-inner .label { margin: 0; color: var(--color-graphite); }
+  .repo-link { font-family: var(--font-display); font-size: var(--text-role); color: var(--color-ink); text-decoration: none; overflow-wrap: anywhere; }
+  .repo-link:hover { color: var(--color-accent); }
+  .pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); font-family: var(--font-label); font-size: var(--text-sm); }
+  .pager a { color: var(--color-graphite); }
+</style>

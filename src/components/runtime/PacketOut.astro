@@ -1,0 +1,191 @@
+---
+/*
+  "Follow a ping out": the packet path from docs/05-networking-and-nat.md,
+  container → veth → br0 → host routing → MASQUERADE → eth0 → external network,
+  with the IP header shown changing where the host rewrites it. 8.8.8.8 is the
+  doc's own connectivity test. The reply comes back through the FORWARD rule
+  that admits RELATED,ESTABLISHED traffic, and connection tracking restores
+  the container address.
+*/
+const stations = [
+  { x: 70, t: 'container', s: '10.10.0.2' },
+  { x: 220, t: 'veth pair', s: 'veth-cont → veth-host' },
+  { x: 370, t: 'br0', s: '10.10.0.1 · gateway' },
+  { x: 520, t: 'host routing', s: 'ip_forward = 1' },
+  { x: 670, t: 'POSTROUTING', s: 'MASQUERADE' },
+  { x: 820, t: 'eth0', s: '192.168.56.111' },
+  { x: 950, t: '8.8.8.8', s: 'external' },
+];
+---
+<div class="ping" data-ping data-phase="idle">
+  <div class="scroll-x">
+    <svg class="pathfig" viewBox="0 0 1020 200" role="img" aria-labelledby="ping-t">
+      <title id="ping-t">A ping from the container at 10.10.0.2 to 8.8.8.8 passes the veth pair, bridge br0, host routing and the MASQUERADE rule, which rewrites its source to 192.168.56.111 before it leaves eth0.</title>
+      <path class="track" d="M70 96 H950" />
+      <path class="track nat-mark" d="M670 70 V122" />
+      {stations.map((s, i) => (
+        <g class={`st ${i === 4 ? 'st-nat' : ''} ${i === 0 ? 'st-ctr' : ''}`}>
+          <circle cx={s.x} cy="96" r={i === 4 ? 14 : 9} />
+          <text class="st-t" x={s.x} y="56" text-anchor="middle">{s.t}</text>
+          <text class="st-s" x={s.x} y="146" text-anchor="middle">{s.s}</text>
+        </g>
+      ))}
+      <text class="zone" x="70" y="186">inside the container</text>
+      <text class="zone" x="370" y="186">on the host</text>
+      <text class="zone" x="950" y="186" text-anchor="end">outside</text>
+      <circle class="pkt" cx="70" cy="96" r="7" data-pkt />
+    </svg>
+  </div>
+
+  <div class="under">
+    <div class="hdr" aria-live="polite">
+      <p class="label" data-dir>IP header · request</p>
+      <dl>
+        <div><dt>src</dt><dd data-src>10.10.0.2</dd></div>
+        <div><dt>dst</dt><dd data-dst>8.8.8.8</dd></div>
+      </dl>
+      <p class="why" data-why>The container only knows its private address and its gateway.</p>
+    </div>
+    <div class="rules">
+      <p class="label">Host rules, from the repo</p>
+      <pre><code><span data-rule="nat">iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE</span>
+<span data-rule="out">iptables -A FORWARD -i br0 -o eth0 -j ACCEPT</span>
+<span data-rule="back">iptables -A FORWARD -i eth0 -o br0 -m state --state RELATED,ESTABLISHED -j ACCEPT</span></code></pre>
+      <button type="button" class="send" data-send>Send a ping to 8.8.8.8</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-ping]')) {
+    const pkt = root.querySelector<SVGCircleElement>('[data-pkt]')!;
+    const $ = (sel: string) => root.querySelector<HTMLElement>(sel)!;
+    const rule = (r: string | null) => root.querySelectorAll<HTMLElement>('[data-rule]').forEach((el) => el.classList.toggle('on', el.dataset.rule === r));
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Header state at a given position along the path, going out (dir 1) or coming back (-1).
+    const state = (x: number, dir: 1 | -1) => {
+      if (dir === 1) {
+        const natted = x >= 670;
+        return {
+          label: 'IP header · request', src: natted ? '192.168.56.111' : '10.10.0.2', dst: '8.8.8.8', changed: natted ? 'src' : '',
+          why: x < 520 ? 'The container only knows its private address and its gateway.'
+            : !natted ? 'The host forwards it: FORWARD allows br0 → eth0.'
+            : 'MASQUERADE rewrites the source to the host address before it leaves eth0.',
+          rule: x < 520 ? null : !natted ? 'out' : 'nat',
+        };
+      }
+      const restored = x <= 670;
+      return {
+        label: 'IP header · reply', src: '8.8.8.8', dst: restored ? '10.10.0.2' : '192.168.56.111', changed: restored ? 'dst' : '',
+        why: !restored ? 'The reply is addressed to the host, the only address the outside saw.'
+          : x > 370 ? 'Connection tracking reverses the translation; FORWARD admits it as ESTABLISHED.'
+          : 'Back in the container, as an answer to its own ping.',
+        rule: restored && x > 370 ? 'back' : null,
+      };
+    };
+    const paint = (x: number, dir: 1 | -1) => {
+      pkt.setAttribute('cx', x.toFixed(1));
+      pkt.classList.toggle('back', dir === -1);
+      const s = state(x, dir);
+      $('[data-dir]').textContent = s.label;
+      $('[data-src]').textContent = s.src;
+      $('[data-dst]').textContent = s.dst;
+      $('[data-src]').classList.toggle('chg', s.changed === 'src');
+      $('[data-dst]').classList.toggle('chg', s.changed === 'dst');
+      $('[data-why]').textContent = s.why;
+      rule(s.rule);
+    };
+
+    const send = $('[data-send]') as HTMLButtonElement;
+    if (reduce) {
+      // Still picture: the packet at eth0 after translation; the button steps request → reply.
+      let back = false;
+      paint(820, 1);
+      send.textContent = 'Show the reply';
+      send.addEventListener('click', () => { back = !back; paint(back ? 370 : 820, back ? -1 : 1); send.textContent = back ? 'Show the request' : 'Show the reply'; });
+      continue;
+    }
+
+    let raf = 0;
+    const run = () => {
+      cancelAnimationFrame(raf);
+      root.dataset.phase = 'running';
+      send.disabled = true;
+      let x = 70, dir: 1 | -1 = 1, last = 0, hold = 0;
+      const tick = (t: number) => {
+        const dt = last ? Math.min((t - last) / 1000, 0.05) : 0;
+        last = t;
+        if (hold > 0) hold -= dt;
+        else {
+          const before = x;
+          x += dir * 150 * dt;
+          // Pause briefly where the header changes, so the change can be read.
+          if ((dir === 1 && before < 670 && x >= 670) || (dir === -1 && before > 670 && x <= 670)) { x = 670; hold = 1.1; }
+          if (dir === 1 && x >= 950) { x = 950; dir = -1; hold = 0.6; }
+        }
+        paint(x, dir);
+        if (dir === -1 && x <= 70) { paint(70, -1); root.dataset.phase = 'done'; send.disabled = false; send.textContent = 'Send another ping'; return; }
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    };
+    send.addEventListener('click', run);
+    // Play once when it first comes into view.
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); run(); } }, { threshold: 0.6 });
+    io.observe(root);
+  }
+</script>
+
+<style>
+  .ping { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  .pathfig { display: block; width: 100%; min-width: 46rem; height: auto; }
+  .track { fill: none; stroke: var(--color-line); stroke-width: var(--stroke-diagram); }
+  .nat-mark { stroke: var(--wash-sage-ink); stroke-dasharray: 3 4; }
+  .st circle { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .st-ctr circle { fill: var(--wash-sand); }
+  .st-nat circle { fill: var(--wash-sage); stroke: var(--wash-sage-ink); }
+  .st-t { font-family: var(--font-display); font-size: 17px; fill: var(--color-ink); }
+  .st-s { font-family: var(--font-code); font-size: 11px; fill: var(--color-graphite); }
+  .zone { font-family: var(--font-label); font-size: 11px; letter-spacing: var(--tracking-label); text-transform: uppercase; fill: var(--color-graphite); }
+  .pkt { fill: var(--color-accent); stroke: var(--color-paper); stroke-width: 2.5; }
+  .pkt.back { fill: var(--wash-blue-ink); }
+
+  .under { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  @media (min-width: 48rem) { .under { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+  .hdr .label, .rules .label { margin: 0 0 var(--space-3); color: var(--color-accent); }
+  .hdr dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); }
+  .hdr dl > div { padding: var(--space-3) var(--space-4); }
+  .hdr dl > div + div { border-left: var(--stroke-hairline) solid var(--color-ink); }
+  .hdr dt { font-family: var(--font-label); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--color-graphite); }
+  .hdr dd { margin: var(--space-1) 0 0; font-family: var(--font-code); font-size: var(--text-md); transition: background var(--duration-fast); }
+  .hdr dd.chg { background: var(--wash-sage); color: var(--color-ink); }
+  .why { margin: var(--space-3) 0 0; min-height: 3.2em; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+  .rules pre {
+    margin: 0;
+    overflow-x: auto;
+    padding: var(--space-4) var(--space-5);
+    background: var(--color-ink);
+    color: var(--color-rule);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-code);
+    font-size: var(--text-xs);
+    line-height: 1.8;
+  }
+  .rules pre :global(span) { transition: color var(--duration-fast); }
+  .rules pre .on { color: var(--wash-sage); text-decoration: underline; text-underline-offset: 0.3em; } /* not colour alone */
+  .send {
+    margin-top: var(--space-4);
+    font-family: var(--font-label);
+    font-size: var(--text-sm);
+    padding: var(--space-3) var(--space-5);
+    border: var(--stroke-hairline) solid var(--color-ink);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-ink);
+    cursor: pointer;
+  }
+  .send:hover { background: var(--color-ink); color: var(--color-paper); }
+  .send:disabled { opacity: 0.4; cursor: wait; }
+</style>
