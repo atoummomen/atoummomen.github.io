@@ -3,7 +3,6 @@
   Project page: Kernel-Level Container Runtime.
   Every fact here comes from github.com/atoummomen/kernel-level-container-runtime-with-unshare
   (README.md, scripts/engine, scripts/lab-walkthrough.sh, docs/, the architecture drawio)
-  and, for the companion lab, github.com/atoummomen/manual-overlayFS-union-filesystem.
   The repo documents its validation checks but ships no recorded output, so section 05
   presents them as checks, not as results.
 */
@@ -12,7 +11,6 @@ import EngineStepper from '../../components/runtime/EngineStepper.astro';
 import PacketOut from '../../components/runtime/PacketOut.astro';
 
 const repo = 'https://github.com/atoummomen/kernel-level-container-runtime-with-unshare';
-const overlayRepo = 'https://github.com/atoummomen/manual-overlayFS-union-filesystem';
 const stack = ['unshare', 'Linux namespaces', 'pivot_root', 'veth', 'Linux bridge', 'iptables', 'Bash'];
 const facts = [
   ['Isolation', 'PID, NET, MNT, UTS and IPC namespaces'],
@@ -118,37 +116,14 @@ const checks = [
       </div>
     </section>
 
-    <!-- 06 Companion lab -->
+    <!-- 06 Companion project -->
     <section class="wrap band" aria-labelledby="s-overlay">
-      <div class="band-head"><span class="label num">06</span><h2 id="s-overlay">Companion lab: OverlayFS</h2></div>
-      <div class="band-body">
-        <p class="prose intro">
-          The filesystem side, by hand: two containers share one read-only base image through
-          OverlayFS, and each writes only to its own upper layer.
+      <div class="band-head"><span class="label num">06</span><h2 id="s-overlay">The filesystem side</h2></div>
+      <div class="band-body prose intro">
+        <p>
+          This runtime pivots into a prepared rootfs. The companion project, <a href="/projects/manual-overlayfs-union-filesystem">Manual OverlayFS Union Filesystem</a>,
+          shows how containers share one read-only base image and keep their writes apart.
         </p>
-        <figure class="ofs">
-          <svg viewBox="0 0 760 250" role="img" aria-labelledby="ofs-t">
-            <title id="ofs-t">Two containers, each with its own upperdir and merged view, sharing a single read-only base-image as lowerdir. container1 wrote hello-from-container1.txt to its upperdir, container2 wrote hello-from-container2.txt to its own; the base image is untouched.</title>
-            {[0, 1].map((c) => {
-              const x = 40 + c * 380;
-              return (
-                <g>
-                  <rect class="o-merged" x={x} y="16" width="300" height="48" rx="6" />
-                  <text class="o-t" x={x + 16} y="38">container{c + 1}/merged</text>
-                  <text class="o-s" x={x + 16} y="54">what the container sees as /</text>
-                  <rect class="o-upper" x={x} y="82" width="300" height="48" rx="6" />
-                  <text class="o-t" x={x + 16} y="104">container{c + 1}/upperdir</text>
-                  <text class="o-s" x={x + 16} y="120">hello-from-container{c + 1}.txt</text>
-                  <path class="o-link" d={`M${x + 150} 64V82M${x + 150} 130V176`} />
-                </g>
-              );
-            })}
-            <rect class="o-lower" x="40" y="176" width="680" height="56" rx="6" />
-            <text class="o-t" x="380" y="200" text-anchor="middle">base-image · lowerdir, read-only, shared</text>
-            <text class="o-s" x="380" y="218" text-anchor="middle">untouched after both containers wrote their files</text>
-          </svg>
-          <figcaption>Copy-on-write: reads fall through to the shared lower layer; writes land only in the container's own upper layer. <a href={overlayRepo}>manual-overlayFS-union-filesystem ↗</a></figcaption>
-        </figure>
       </div>
     </section>
 
@@ -158,7 +133,7 @@ const checks = [
         <a class="repo-link" href={repo}>github.com/atoummomen/kernel-level-container-runtime-with-unshare <span aria-hidden="true">↗</span></a>
         <nav class="pager" aria-label="Projects">
           <a href="/projects/xdp-vlan-policy-filter">← 01 · XDP/eBPF VLAN Policy Filter</a>
-          <a href="/projects/manual-iaas-infrastructure">03 · Manual IaaS Infrastructure →</a>
+          <a href="/projects/manual-overlayfs-union-filesystem">03 · Manual OverlayFS Union Filesystem →</a>
         </nav>
       </div>
     </section>
@@ -214,15 +189,6 @@ const checks = [
   .check li span { color: var(--color-graphite); }
   .source { margin: var(--space-5) 0 0; font-size: var(--text-xs); color: var(--color-graphite); }
 
-  .ofs { margin: var(--space-6) 0 0; display: grid; gap: var(--space-3); }
-  .ofs svg { display: block; width: 100%; height: auto; }
-  .ofs figcaption { font-size: var(--text-xs); color: var(--color-graphite); max-width: 70ch; }
-  .o-merged { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
-  .o-upper { fill: var(--wash-blue); stroke: var(--wash-blue-ink); stroke-width: var(--stroke-hairline); }
-  .o-lower { fill: var(--wash-sand); stroke: var(--wash-sand-ink); stroke-width: var(--stroke-diagram); }
-  .o-link { fill: none; stroke: var(--color-line); stroke-width: var(--stroke-hairline); stroke-dasharray: 3 4; }
-  .o-t { font-family: var(--font-code); font-size: 14px; fill: var(--color-ink); }
-  .o-s { font-family: var(--font-label); font-size: 12px; fill: var(--color-graphite); }
 
   .repo-band { margin-top: var(--space-8); background: var(--color-paper-deep); border-top: var(--stroke-hairline) solid var(--color-rule); }
   .repo-inner { padding-block: var(--space-8); display: grid; gap: var(--space-4); }

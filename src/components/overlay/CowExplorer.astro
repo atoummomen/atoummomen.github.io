@@ -1,0 +1,123 @@
+---
+/*
+  Copy-on-write, live. Standard OverlayFS semantics, shown on one container of the lab:
+  reads fall through to lowerdir; the first write copies the file up into upperdir;
+  a delete leaves a whiteout in upperdir; new files exist only in upperdir.
+  /etc/hostname is an example file; hello-from-container1.txt is the lab's own test file.
+*/
+const ops = [
+  { k: 'read', cmd: 'cat /etc/hostname', text: 'Not in upperdir, so OverlayFS serves the file straight from the shared lowerdir. Nothing is copied.' },
+  { k: 'edit', cmd: 'echo container1 > /etc/hostname', text: 'Copy-up: the file is first copied into upperdir, then changed there. merged now shows the upper copy; lowerdir is untouched.' },
+  { k: 'delete', cmd: 'rm /etc/hostname', text: 'The file cannot be removed from the read-only lowerdir, so a whiteout is written to upperdir. merged hides the file; lowerdir still has it.' },
+  { k: 'create', cmd: 'touch hello-from-container1.txt', text: 'A new file has nothing to copy: it is written to upperdir only. This is the lab\'s own isolation test.' },
+];
+---
+<div class="cow" data-cow data-state="clean">
+  <div class="ops" role="group" aria-label="Operation inside container1">
+    {ops.map((o) => <button type="button" data-op={o.k}><code>{o.cmd}</code></button>)}
+    <button type="button" class="reset" data-reset>Reset</button>
+  </div>
+  <p class="text" data-text aria-live="polite">Run a command inside container1 and watch where it lands.</p>
+
+  <div class="cols">
+    <section class="col merged">
+      <h4><span class="label">merged</span><span class="sub">what container1 sees as /</span></h4>
+      <ul>
+        <li class="f f-host"><code>/etc/hostname</code><span class="src" data-m-src>from lowerdir</span></li>
+        <li class="f f-new"><code>/hello-from-container1.txt</code><span class="src">from upperdir</span></li>
+        <li class="f f-dirs"><code>/bin /etc /usr /var …</code><span class="src">from lowerdir</span></li>
+      </ul>
+    </section>
+    <section class="col upper">
+      <h4><span class="label">upperdir</span><span class="sub">container1 · read-write</span></h4>
+      <ul>
+        <li class="f u-copy"><code>etc/hostname</code><span class="src">copied up, then edited</span></li>
+        <li class="f u-white"><code>etc/hostname</code><span class="src">whiteout · hides the lower file</span></li>
+        <li class="f f-new"><code>hello-from-container1.txt</code><span class="src">new file</span></li>
+        <li class="f u-empty"><span class="src">empty until something is written</span></li>
+      </ul>
+    </section>
+    <section class="col lower">
+      <h4><span class="label">lowerdir</span><span class="sub">base-image · read-only · shared</span></h4>
+      <ul>
+        <li class="f l-host"><code>etc/hostname</code><span class="src">original, never changed</span></li>
+        <li class="f"><code>bin boot dev etc home lib …</code><span class="src">the extracted rootfs</span></li>
+      </ul>
+    </section>
+  </div>
+  <p class="foot">Standard OverlayFS behaviour. <code>/etc/hostname</code> is an example file; <code>hello-from-container1.txt</code> is the file the lab creates.</p>
+  <script type="application/json" data-ops set:html={JSON.stringify(ops)} />
+</div>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-cow]')) {
+    const ops = JSON.parse(root.querySelector('[data-ops]')!.textContent!) as { k: string; cmd: string; text: string }[];
+    // State is cumulative per file: hostname can be clean, copied or whited out; the new file exists or not.
+    let host: 'clean' | 'copied' | 'whiteout' = 'clean', created = false, last = '';
+    const render = () => {
+      root.dataset.host = host;
+      root.dataset.created = String(created);
+      root.dataset.last = last;
+      root.querySelector('[data-m-src]')!.textContent = host === 'copied' ? 'from upperdir (copy)' : 'from lowerdir';
+      root.querySelectorAll<HTMLButtonElement>('[data-op]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.op === last)));
+    };
+    root.querySelectorAll<HTMLButtonElement>('[data-op]').forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.op!;
+      if (k === 'edit') host = 'copied';
+      if (k === 'delete') host = 'whiteout';
+      if (k === 'create') created = true;
+      last = k;
+      const op = ops.find((o) => o.k === k)!;
+      root.querySelector('[data-text]')!.textContent = k === 'read' && host !== 'clean'
+        ? (host === 'copied' ? 'The file is now in upperdir, so the read is served from the upper copy. lowerdir is not consulted.' : 'The whiteout hides the file: cat reports that it does not exist, although lowerdir still holds it.')
+        : op.text;
+      render();
+    }));
+    root.querySelector('[data-reset]')!.addEventListener('click', () => {
+      host = 'clean'; created = false; last = '';
+      root.querySelector('[data-text]')!.textContent = 'Run a command inside container1 and watch where it lands.';
+      render();
+    });
+    render();
+  }
+</script>
+
+<style>
+  .cow { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .ops { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .ops button { padding: var(--space-2) var(--space-4); border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); background: transparent; color: var(--color-ink); cursor: pointer; }
+  .ops button code { font-family: var(--font-code); font-size: var(--text-xs); }
+  .ops button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }
+  .ops .reset { font-family: var(--font-label); font-size: var(--text-sm); border-color: var(--color-line); color: var(--color-graphite); }
+  .text { margin: 0; min-height: 3.2em; max-width: 72ch; line-height: var(--leading-text); }
+
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  @media (min-width: 56rem) { .cols { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .col { padding: var(--space-4); border-radius: var(--radius-sm); border: var(--stroke-hairline) solid var(--color-ink); }
+  .merged { background: var(--color-paper); }
+  .upper { background: var(--wash-blue); }
+  .lower { background: var(--wash-sand); }
+  .col h4 { margin: 0 0 var(--space-3); display: grid; gap: 2px; font-weight: 400; }
+  .col h4 .label { color: var(--color-ink); }
+  .sub { font-size: var(--text-xs); color: var(--color-graphite); }
+  .col ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+  .f { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); background: color-mix(in srgb, var(--color-paper) 85%, transparent); border-left: 3px solid var(--color-line); transition: background var(--duration-fast); }
+  .f code { font-family: var(--font-code); font-size: var(--text-xs); overflow-wrap: anywhere; }
+  .src { font-family: var(--font-label); font-size: var(--text-xs); color: var(--color-graphite); }
+  .foot { margin: 0; font-size: var(--text-xs); color: var(--color-graphite); }
+  .foot code { font-family: var(--font-code); }
+
+  /* Visibility follows the state. */
+  .u-copy, .u-white, .f-new { display: none; }
+  [data-host="copied"] .u-copy, [data-host="whiteout"] .u-white, [data-created="true"] .f-new { display: grid; }
+  [data-host="whiteout"] .f-host { opacity: 0.4; text-decoration: line-through; }
+  [data-host="copied"] .u-empty, [data-host="whiteout"] .u-empty, [data-created="true"] .u-empty { display: none; }
+  .u-copy, .u-white { border-left-color: var(--color-accent); }
+  .u-white { background: var(--color-paper-deep); }
+  .f-new { border-left-color: var(--wash-blue-ink); }
+  /* What the last command touched gets the accent. */
+  [data-last="read"][data-host="clean"] .l-host, [data-last="read"][data-host="clean"] .f-host { background: var(--wash-sage); border-left-color: var(--color-accent); }
+  [data-last="edit"] .u-copy, [data-last="edit"] .f-host { background: var(--wash-sage); }
+  [data-last="delete"] .u-white { background: var(--wash-peach); }
+  [data-last="create"] .f-new { background: var(--wash-sage); }
+</style>

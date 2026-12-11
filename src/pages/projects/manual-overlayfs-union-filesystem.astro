@@ -1,0 +1,303 @@
+---
+/*
+  Project page: Manual OverlayFS Union Filesystem.
+  Facts from github.com/atoummomen/manual-overlayFS-union-filesystem: README.md,
+  scripts/setup, scripts/cleanup, the architecture drawio, and screenshots/screenshot1.png
+  (its terminal output is transcribed in section 06). Copy-on-write details in section 03
+  are standard OverlayFS behaviour and are labelled as such.
+*/
+import Base from '../../layouts/Base.astro';
+import CowExplorer from '../../components/overlay/CowExplorer.astro';
+
+const repo = 'https://github.com/atoummomen/manual-overlayFS-union-filesystem';
+const stack = ['OverlayFS', 'mount', 'unshare', 'pivot_root', 'Linux namespaces', 'Bash'];
+const facts = [
+  ['Layers', 'lowerdir, upperdir, workdir, merged'],
+  ['Containers', 'Two, sharing one base image'],
+  ['Isolation', 'unshare, then pivot_root into merged'],
+  ['Proof', 'Terminal output kept in the repo'],
+];
+const B = '/home/ubuntu/OverlayFS-Union-Filesystem';
+const steps = [
+  { where: 'host', t: 'Lay out the directories', c: `mkdir -p ${B}/base-image\nmkdir -p ${B}/container1/{upperdir,workdir,merged}\nmkdir -p ${B}/container2/{upperdir,workdir,merged}`, n: 'One shared base, and three directories per container.' },
+  { where: 'host', t: 'Extract the root filesystem once', c: `sudo tar -xJf rootfs.tar.xz -C ${B}/base-image`, n: 'The only copy of the OS. Both containers will read from it.' },
+  { where: 'host', t: 'Open an isolated shell', c: 'sudo unshare --mount --uts --ipc --net --pid --fork --mount-proc /bin/bash', n: 'Five namespaces; the mount namespace is what lets this container have its own /.' },
+  { where: 'container', t: 'Mount the union', c: `mount --make-rprivate /\nmount -t overlay overlay \\\n  -o lowerdir=${B}/base-image,upperdir=${B}/container1/upperdir,workdir=${B}/container1/workdir \\\n  ${B}/container1/merged`, n: 'Private propagation first, so the overlay mount stays inside the namespace.' },
+  { where: 'container', t: 'Make merged the root', c: `mkdir ${B}/container1/merged/oldroot\npivot_root ${B}/container1/merged \\\n           ${B}/container1/merged/oldroot\ncd /\nmount -t proc proc /proc\numount -l /oldroot`, n: 'The union view becomes /. The host root is detached, so the container cannot reach it.' },
+  { where: 'container', t: 'Write a test file, then repeat for container2', c: 'touch hello-from-container1.txt\nexit', n: 'container2 runs the same steps with its own upperdir and workdir, and writes hello-from-container2.txt.' },
+];
+const decisions = [
+  ['One base image, extracted once', 'Both containers point lowerdir at the same base-image directory. The root filesystem exists once on disk, the way container runtimes share image layers.'],
+  ['A writable layer per container', 'Each container has its own upperdir, so its writes can never appear in the other container, and never reach the shared base.'],
+  ['A workdir per container', 'OverlayFS needs an empty work directory alongside each upperdir for its own internal operations, so each container gets one.'],
+  ['Private mounts before the overlay', 'mount --make-rprivate / runs first, so mounts made inside the namespace do not propagate back to the host.'],
+  ['pivot_root into the union, then drop the host', 'The merged view becomes the container\'s /, and the old root is lazily unmounted, so only the union is reachable.'],
+  ['Teardown as a script', 'cleanup lazily unmounts both merged views and removes the whole lab directory, so the lab can be rebuilt from scratch.'],
+];
+---
+<Base title="Manual OverlayFS Union Filesystem · Mo'men Atoum" description="A union filesystem built by hand with OverlayFS: two isolated containers share one read-only base image and each writes only to its own layer.">
+  <article class="project">
+    <header class="wrap head">
+      <p class="label crumb"><a href="/">Projects</a> <span aria-hidden="true">/</span> 03</p>
+      <h1>Manual OverlayFS Union Filesystem</h1>
+      <p class="lede">
+        How container images share layers, built by hand. Two isolated containers mount the same
+        read-only base image through OverlayFS, and each writes only to its own layer, using nothing
+        but mount, unshare and pivot_root. No Docker and no container runtime.
+      </p>
+      <div class="head-foot">
+        <dl class="facts">{facts.map(([k, v]) => <div><dt class="label">{k}</dt><dd>{v}</dd></div>)}</dl>
+        <a class="btn btn-primary" href={repo}>View repository on GitHub <span aria-hidden="true">↗</span></a>
+      </div>
+      <ul class="tags" aria-label="Stack">{stack.map((t) => <li>{t}</li>)}</ul>
+    </header>
+
+    <section class="wrap band" aria-labelledby="s-problem">
+      <div class="band-head"><span class="label num">01</span><h2 id="s-problem">Problem</h2></div>
+      <div class="band-body prose">
+        <p>
+          Every container starts from an image, yet a hundred containers do not need a hundred copies
+          of it. This lab rebuilds the mechanism that makes that possible, a union filesystem, and
+          proves two things: the base image is shared without duplication, and each container's
+          writes stay its own.
+        </p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-layers">
+      <div class="band-head"><span class="label num">02</span><h2 id="s-layers">Four directories, one root</h2></div>
+      <div class="band-body prose intro"><p>OverlayFS stacks directories and presents them as one tree. Lookups check the upper layer first and fall back to the lower one; writes only ever touch the upper layer.</p></div>
+      <div class="band-wide">
+        <figure class="fig">
+          <div class="scroll-x">
+            <svg viewBox="0 0 1000 400" role="img" aria-labelledby="ly-t">
+              <title id="ly-t">The OverlayFS stack for one container: merged on top is the union the container sees as its root; below it upperdir, read-write, where every write lands; at the bottom lowerdir, the read-only base image. workdir sits beside upperdir for OverlayFS's internal use.</title>
+              {[
+                { y: 40, cls: 'p-merged', t: 'merged', s: 'container1/merged · the union, seen by the container as /', r: 'view' },
+                { y: 150, cls: 'p-upper', t: 'upperdir', s: 'container1/upperdir · every write lands here', r: 'read-write' },
+                { y: 260, cls: 'p-lower', t: 'lowerdir', s: 'base-image · extracted once, never modified', r: 'read-only' },
+              ].map((p) => (
+                <g>
+                  <path class={`plane ${p.cls}`} d={`M120 ${p.y + 40} L320 ${p.y} L720 ${p.y} L520 ${p.y + 40} Z`} />
+                  <path class={`edge ${p.cls}`} d={`M120 ${p.y + 40} V${p.y + 52} L520 ${p.y + 52} L720 ${p.y + 12} V${p.y} M520 ${p.y + 40} V${p.y + 52}`} />
+                  <text class="p-t" x="740" y={p.y + 22}>{p.t}</text>
+                  {p.s.split(' · ').map((line, i) => <text class="p-s" x="740" y={p.y + 42 + i * 16}>{line}</text>)}
+                  <text class="p-r" x="300" y={p.y + 26}>{p.r}</text>
+                </g>
+              ))}
+              <path class="arrow down" d="M420 112V148" marker-end="url(#ly-a)" />
+              <text class="a-t" x="430" y="134">write: copy up, then change</text>
+              <path class="arrow up" d="M380 256V224 M380 146V114" marker-end="url(#ly-a)" />
+              <text class="a-t" x="160" y="244">read: upper first, else lower</text>
+              <rect class="work" x="40" y="160" width="60" height="44" rx="6" />
+              <text class="w-t" x="70" y="186" text-anchor="middle">workdir</text>
+              <path class="dash" d="M100 182H150" />
+              <defs><marker id="ly-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
+            </svg>
+          </div>
+          <figcaption>workdir is OverlayFS's own scratch space, next to upperdir; the container never sees it.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-cow">
+      <div class="band-head"><span class="label num">03</span><h2 id="s-cow">Copy-on-write, live</h2></div>
+      <div class="band-body prose intro"><p>Run a few commands inside container1 and see which layer each one touches. Reads, edits, deletes and new files all behave differently.</p></div>
+      <div class="band-wide"><CowExplorer /></div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-two">
+      <div class="band-head"><span class="label num">04</span><h2 id="s-two">Two containers, one base</h2></div>
+      <div class="band-body prose intro"><p>The lab's actual layout. Each process lives in its own namespaces and sees its own merged root; underneath, both read the same base image.</p></div>
+      <div class="band-wide">
+        <figure class="fig">
+          <div class="scroll-x">
+            <svg viewBox="0 0 1000 430" role="img" aria-labelledby="two-t">
+              <title id="two-t">Two processes, each in its own unshare namespace, see container1/merged and container2/merged as their roots. Each merged view combines the container's own upperdir (holding hello-from-container1.txt or hello-from-container2.txt) and workdir with the single shared base-image as lowerdir.</title>
+              {[0, 1].map((c) => {
+                const x = 40 + c * 480;
+                return (
+                  <g>
+                    <rect class="ns" x={x} y="16" width="440" height="276" rx="12" />
+                    <text class="ns-t" x={x + 20} y="42">container{c + 1}</text>
+                    <text class="p-s" x={x + 20} y="60">process {c + 1} · unshare --mount --uts --ipc --net --pid</text>
+                    <rect class="b b-merged" x={x + 20} y="76" width="400" height="56" rx="6" />
+                    <text class="b-t" x={x + 36} y="100">merged</text>
+                    <text class="p-s" x={x + 36} y="118">pivot_root target · the container's /</text>
+                    <rect class="b b-upper" x={x + 20} y="148" width="260" height="56" rx="6" />
+                    <text class="b-t" x={x + 36} y="172">upperdir</text>
+                    <text class="p-s" x={x + 36} y="190">hello-from-container{c + 1}.txt</text>
+                    <rect class="b b-work" x={x + 292} y="148" width="128" height="56" rx="6" />
+                    <text class="b-t" x={x + 308} y="172">workdir</text>
+                    <text class="p-s" x={x + 308} y="190">kernel internal</text>
+                    <path class="link" d={`M${x + 150} 132V148 M${x + 150} 204V318`} />
+                  </g>
+                );
+              })}
+              <rect class="b b-lower" x="40" y="318" width="920" height="70" rx="8" />
+              <text class="b-t" x="500" y="346" text-anchor="middle">base-image · the one shared lowerdir · read-only</text>
+              <text class="p-s" x="500" y="368" text-anchor="middle">extracted once from rootfs.tar.xz · bin boot etc home lib sbin usr var …</text>
+              <text class="p-s" x="500" y="414" text-anchor="middle">/home/ubuntu/OverlayFS-Union-Filesystem/</text>
+            </svg>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-build">
+      <div class="band-head"><span class="label num">05</span><h2 id="s-build">Building it, step by step</h2></div>
+      <div class="band-body">
+        <p class="prose intro">From scripts/setup. It is deliberately not automated: the container steps are typed by hand inside the namespace shell.</p>
+        <ol class="steps">
+          {steps.map((s, i) => (
+            <li class={`step w-${s.where}`}>
+              <span class="s-n">{i + 1}</span>
+              <div class="s-body">
+                <p class="label">{s.where === 'host' ? 'on the host' : 'inside the container namespace'}</p>
+                <h3>{s.t}</h3>
+                <pre><code>{s.c}</code></pre>
+                <p class="s-note">{s.n}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-proof">
+      <div class="band-head"><span class="label num">06</span><h2 id="s-proof">Proof</h2></div>
+      <div class="band-body">
+        <p class="prose intro">The host-side check after both containers ran, as recorded in the repository's screenshot.</p>
+        <div class="term" role="img" aria-label="Terminal: container1 upperdir lists hello-from-container1.txt, oldroot, root, run. container2 upperdir lists hello-from-container2.txt, oldroot, root, run. base-image lists bin, boot, dev, etc, home, lib, lib64, media, mnt, opt, proc, root, run, sbin, srv, sys, tmp, usr, var.">
+          <p><span class="pr">$</span> ls OverlayFS-Union-Filesystem/container1/upperdir</p>
+          <p><span class="hit">hello-from-container1.txt</span>  <span class="dir">oldroot  root  run</span></p>
+          <p><span class="pr">$</span> ls OverlayFS-Union-Filesystem/container2/upperdir</p>
+          <p><span class="hit">hello-from-container2.txt</span>  <span class="dir">oldroot  root  run</span></p>
+          <p><span class="pr">$</span> ls OverlayFS-Union-Filesystem/base-image</p>
+          <p><span class="dir">bin  boot  dev  etc  home  lib  lib64  media  mnt  opt  proc  root  run  sbin  srv  sys  tmp  usr  var</span></p>
+        </div>
+        <ul class="read">
+          <li><strong>Each test file is in its own container's upperdir only.</strong> Neither container sees the other's write.</li>
+          <li><strong>The base image holds no test file.</strong> It is exactly the extracted root filesystem.</li>
+          <li><strong>oldroot, root and run also appear in each upperdir.</strong> oldroot was created for pivot_root; root and run are directories that changed inside the container and were copied up. Copy-on-write, visible in the output.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-why">
+      <div class="band-head"><span class="label num">07</span><h2 id="s-why">Key decisions, and why</h2></div>
+      <ol class="band-body decisions">
+        {decisions.map(([t, why], i) => <li><span class="label d-n">{String(i + 1).padStart(2, '0')}</span><h3>{t}</h3><p>{why}</p></li>)}
+      </ol>
+    </section>
+
+    <section class="repo-band">
+      <div class="wrap repo-inner">
+        <p class="label">Setup and cleanup scripts, architecture, terminal proof</p>
+        <a class="repo-link" href={repo}>github.com/atoummomen/manual-overlayFS-union-filesystem <span aria-hidden="true">↗</span></a>
+        <nav class="pager" aria-label="Projects">
+          <a href="/projects/kernel-level-container-runtime">← 02 · Kernel-Level Container Runtime</a>
+          <a href="/projects/manual-iaas-infrastructure">04 · Manual IaaS Infrastructure →</a>
+        </nav>
+      </div>
+    </section>
+  </article>
+</Base>
+
+<style>
+  .project { padding-bottom: var(--space-9); }
+  code { font-family: var(--font-code); font-size: 0.88em; }
+  .head { padding-block: var(--space-8) var(--space-7); display: grid; gap: var(--space-5); }
+  .crumb { margin: 0; color: var(--color-accent); }
+  .crumb a { color: inherit; text-decoration: none; }
+  .crumb a:hover { text-decoration: underline; }
+  h1 { font-size: var(--text-name); max-width: 18ch; }
+  .lede { margin: 0; max-width: 62ch; font-size: var(--text-lg); line-height: var(--leading-text); color: var(--color-graphite); }
+  .head-foot { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-5); padding-top: var(--space-5); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-4) var(--space-6); margin: 0; flex: 1 1 36rem; }
+  .facts dt { color: var(--color-graphite); }
+  .facts dd { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+  .btn { display: inline-flex; gap: var(--space-2); padding: var(--space-3) var(--space-5); border-radius: var(--radius-sm); font-family: var(--font-label); font-size: var(--text-sm); text-decoration: none; }
+  .btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
+  .btn-primary:hover { background: var(--color-ink); }
+  .tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+  .tags li { font-family: var(--font-label); font-size: var(--text-xs); padding: var(--space-1) var(--space-3); border: var(--stroke-hairline) solid var(--color-rule); border-radius: var(--radius-pill); color: var(--color-graphite); }
+
+  .band { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding-block: var(--space-8); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .band-head { display: flex; align-items: baseline; gap: var(--space-4); }
+  .num { color: var(--color-accent); }
+  h2 { font-size: var(--text-role); }
+  .band-wide { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
+  @media (min-width: 64rem) {
+    .band { grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); column-gap: var(--space-7); }
+    .band-head { flex-direction: column; gap: var(--space-2); }
+    .band-wide { grid-column: 1 / -1; }
+  }
+  .prose p, .prose { margin: 0; max-width: 64ch; line-height: var(--leading-text); }
+  .intro { color: var(--color-graphite); }
+
+  .fig { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .fig figcaption { font-size: var(--text-xs); color: var(--color-graphite); }
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  svg { display: block; width: 100%; min-width: 46rem; height: auto; }
+  .plane { stroke: var(--color-ink); stroke-width: var(--stroke-diagram); stroke-linejoin: round; }
+  .edge { fill: none; stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .p-merged { fill: var(--color-paper); }
+  .p-upper { fill: var(--wash-blue); }
+  .p-lower { fill: var(--wash-sand); }
+  .edge.p-merged, .edge.p-upper, .edge.p-lower { fill: none; }
+  .p-t { font-family: var(--font-display); font-size: 21px; fill: var(--color-ink); }
+  .p-s { font-family: var(--font-code); font-size: 11.5px; fill: var(--color-graphite); }
+  .p-r { font-family: var(--font-label); font-size: 12px; letter-spacing: var(--tracking-label); text-transform: uppercase; fill: var(--color-ink); }
+  .arrow { fill: none; stroke-width: 2; }
+  .down { stroke: var(--color-accent); }
+  .up { stroke: var(--wash-blue-ink); }
+  .ah { fill: var(--color-ink); }
+  .a-t { font-family: var(--font-label); font-size: 12px; fill: var(--color-ink); }
+  .work { fill: var(--color-paper-deep); stroke: var(--color-line); stroke-width: var(--stroke-hairline); stroke-dasharray: 4 3; }
+  .w-t { font-family: var(--font-code); font-size: 11px; fill: var(--color-graphite); }
+  .dash { stroke: var(--color-line); stroke-dasharray: 3 3; }
+  .ns { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); stroke-dasharray: 7 5; }
+  .ns-t { font-family: var(--font-display); font-size: 21px; fill: var(--color-ink); }
+  .b { stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .b-merged { fill: var(--color-paper-deep); }
+  .b-upper { fill: var(--wash-blue); }
+  .b-work { fill: var(--color-paper); stroke-dasharray: 4 3; }
+  .b-lower { fill: var(--wash-sand); stroke: var(--wash-sand-ink); stroke-width: var(--stroke-diagram); }
+  .b-t { font-family: var(--font-code); font-size: 14px; fill: var(--color-ink); }
+  .link { fill: none; stroke: var(--color-line); stroke-width: var(--stroke-diagram); stroke-dasharray: 4 4; }
+
+  .steps { margin: var(--space-5) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-5); }
+  .step { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: var(--space-3); }
+  .s-n { width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-label); font-weight: 600; font-size: var(--text-sm); background: var(--wash-sand); border: 2px solid var(--wash-sand-ink); }
+  .w-container .s-n { background: var(--wash-blue); border-color: var(--wash-blue-ink); }
+  .s-body { display: grid; gap: var(--space-2); min-width: 0; }
+  .s-body .label { margin: 0; color: var(--color-graphite); }
+  .s-body h3 { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .s-body pre { margin: 0; overflow-x: auto; padding: var(--space-3) var(--space-4); background: var(--color-ink); color: var(--color-paper); border-radius: var(--radius-sm); font-family: var(--font-code); font-size: var(--text-xs); line-height: 1.6; }
+  .s-note { margin: 0; font-size: var(--text-sm); color: var(--color-graphite); }
+
+  .term { margin: var(--space-5) 0 0; padding: var(--space-4) var(--space-5); background: var(--color-ink); border-radius: var(--radius-sm); overflow-x: auto; }
+  .term p { margin: 0; font-family: var(--font-code); font-size: var(--text-xs); line-height: 1.9; color: var(--color-paper); white-space: pre; }
+  .pr { color: var(--wash-sage); margin-right: var(--space-2); }
+  .hit { color: var(--wash-peach); }
+  .dir { color: var(--wash-blue); }
+  .read { margin: var(--space-5) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); }
+  .read li { padding-left: var(--space-4); border-left: 3px solid var(--wash-sage-ink); line-height: var(--leading-text); color: var(--color-graphite); }
+  .read strong { color: var(--color-ink); font-weight: 500; }
+
+  .decisions { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-6) var(--space-7); }
+  @media (min-width: 48rem) { .decisions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .decisions li { display: grid; gap: var(--space-2); align-content: start; }
+  .d-n { color: var(--color-accent); }
+  .decisions h3 { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .decisions p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+
+  .repo-band { margin-top: var(--space-8); background: var(--color-paper-deep); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .repo-inner { padding-block: var(--space-8); display: grid; gap: var(--space-4); }
+  .repo-inner .label { margin: 0; color: var(--color-graphite); }
+  .repo-link { font-family: var(--font-display); font-size: var(--text-role); color: var(--color-ink); text-decoration: none; overflow-wrap: anywhere; }
+  .repo-link:hover { color: var(--color-accent); }
+  .pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); font-family: var(--font-label); font-size: var(--text-sm); }
+  .pager a { color: var(--color-graphite); }
+</style>
