@@ -1,0 +1,100 @@
+---
+/*
+  The full VXLAN mesh, from scripts/bridge-init: every node has one VXLAN port per
+  peer (12 ports, 6 tunnels), all with key=flow so the VNI is set by OpenFlow.
+  Below it, the encapsulation the overlay adds (standard VXLAN over IPv4), which is
+  why the namespace ports in neutron-sim-reload run at MTU 1450.
+*/
+const pos: Record<string, [number, number]> = { c1: [150, 90], c2: [530, 90], c3: [530, 330], nn: [150, 330] };
+const names: Record<string, string> = { c1: 'compute1', c2: 'compute2', c3: 'compute3', nn: 'netnode' };
+const ips: Record<string, string> = { c1: '.101', c2: '.102', c3: '.103', nn: '.100' };
+const port = (a: string, b: string) => `vxlan${a === 'nn' ? 'n' : a.slice(1)}${b === 'nn' ? 'n' : b.slice(1)}`;
+const pairs = [['c1', 'c2'], ['c1', 'c3'], ['c1', 'nn'], ['c2', 'c3'], ['c2', 'nn'], ['c3', 'nn']];
+// Place each end's port label a quarter of the way along its tunnel.
+const along = (a: [number, number], b: [number, number], t: number) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const bytes = [
+  { t: 'outer Ethernet', b: 14, k: 'outer' }, { t: 'outer IPv4', b: 20, k: 'outer', s: '192.168.56.x → .y' }, { t: 'UDP', b: 8, k: 'outer' },
+  { t: 'VXLAN', b: 8, k: 'vx', s: 'VNI 100 / 200 / 300' }, { t: 'inner Ethernet frame', b: 64, k: 'inner', s: 'the tenant\'s original frame, untouched' },
+];
+---
+<figure class="fig">
+  <div class="scroll-x">
+    <svg viewBox="0 0 1000 420" role="img" aria-labelledby="mesh-t">
+      <title id="mesh-t">Full mesh of six VXLAN tunnels between compute1, compute2, compute3 and netnode. Each end has its own port: vxlan12 and vxlan21, vxlan13 and vxlan31, vxlan1n and vxlann1, vxlan23 and vxlan32, vxlan2n and vxlann2, vxlan3n and vxlann3. Every tunnel carries all three tenants, told apart by VNI.</title>
+      {pairs.map(([a, b]) => {
+        const A = pos[a], B = pos[b];
+        const la = along(A, B, 0.27), lb = along(A, B, 0.73);
+        return (
+          <g>
+            <line class="tun" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
+            <g class="plabel"><rect x={la[0] - 34} y={la[1] - 11} width="68" height="20" rx="10" /><text x={la[0]} y={la[1] + 4} text-anchor="middle">{port(a, b)}</text></g>
+            <g class="plabel"><rect x={lb[0] - 34} y={lb[1] - 11} width="68" height="20" rx="10" /><text x={lb[0]} y={lb[1] + 4} text-anchor="middle">{port(b, a)}</text></g>
+          </g>
+        );
+      })}
+      {Object.entries(pos).map(([k, [x, y]]) => (
+        <g class={`nd ${k === 'nn' ? 'nn' : ''}`}><rect x={x - 70} y={y - 30} width="140" height="60" rx="10" /><text class="nd-t" x={x} y={y - 4} text-anchor="middle">{names[k]}</text><text class="nd-s" x={x} y={y + 16} text-anchor="middle">192.168.56{ips[k]}</text></g>
+      ))}
+      <g transform="translate(680 70)">
+        <text class="k-t" x="0" y="0">One tunnel, three tenants</text>
+        {[['red', 'VLAN 50', 'VNI 100 · 0x64'], ['blue', 'VLAN 60', 'VNI 200 · 0xC8'], ['green', 'VLAN 70', 'VNI 300 · 0x12C']].map(([t, vl, vn], i) => (
+          <g transform={`translate(0 ${28 + i * 46})`}>
+            <rect class={`sw t-${t}`} x="0" y="0" width="28" height="28" rx="4" />
+            <text class="k-s" x="40" y="12">{t} · {vl} on br-int</text>
+            <text class="k-c" x="40" y="27">{vn} on the wire</text>
+          </g>
+        ))}
+        <text class="k-s" x="0" y="196">key=flow: the port does not fix the VNI;</text>
+        <text class="k-s" x="0" y="214">the br-tun flow sets it per packet.</text>
+        <text class="k-s" x="0" y="248">6 tunnels · 12 VXLAN ports</text>
+        <text class="k-s" x="0" y="266">every node reaches every other in one hop</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="encap">
+    <p class="label">What a tunnel adds to every frame</p>
+    <div class="bar" role="img" aria-label="Encapsulation: 14 bytes outer Ethernet, 20 bytes outer IPv4, 8 bytes UDP, 8 bytes VXLAN header carrying the VNI, then the tenant's original Ethernet frame.">
+      {bytes.map((s) => (
+        <div class={`seg s-${s.k}`} style={`flex:${s.b}`}>
+          <span class="seg-t">{s.t}</span>
+          {s.k !== 'inner' && <span class="seg-b">{s.b} B</span>}
+          {s.s && <span class="seg-s">{s.s}</span>}
+        </div>
+      ))}
+    </div>
+    <p class="sum"><strong>14 + 20 + 8 + 8 = 50 bytes</strong> of headers per frame. That is why the tenant-facing ports in the router and DHCP namespaces run at <code>mtu 1450</code>: the encapsulated frame still fits a standard 1500-byte underlay.</p>
+  </div>
+</figure>
+
+<style>
+  .fig { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  svg { display: block; width: 100%; min-width: 46rem; height: auto; }
+  .tun { stroke: var(--wash-blue-ink); stroke-width: 2; stroke-dasharray: 6 5; }
+  .plabel rect { fill: var(--color-paper); stroke: var(--wash-blue-ink); stroke-width: var(--stroke-hairline); }
+  .plabel text { font-family: var(--font-code); font-size: 11px; fill: var(--color-ink); }
+  .nd rect { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .nd.nn rect { fill: var(--wash-sand); }
+  .nd-t { font-family: var(--font-display); font-size: 18px; fill: var(--color-ink); }
+  .nd-s { font-family: var(--font-code); font-size: 11px; fill: var(--color-graphite); }
+  .k-t { font-family: var(--font-display); font-size: 19px; fill: var(--color-ink); }
+  .k-s { font-family: var(--font-label); font-size: 12px; fill: var(--color-graphite); }
+  .k-c { font-family: var(--font-code); font-size: 12px; fill: var(--color-ink); }
+  .sw { stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .t-red { fill: var(--wash-peach); } .t-blue { fill: var(--wash-blue); } .t-green { fill: var(--wash-sage); }
+
+  .encap .label { margin: 0 0 var(--space-3); color: var(--color-accent); }
+  .bar { display: flex; min-height: 5.5rem; border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); overflow: hidden; }
+  .seg { display: grid; align-content: start; gap: 2px; padding: var(--space-2); min-width: 0; border-right: var(--stroke-hairline) solid var(--color-ink); }
+  .seg:last-child { border-right: 0; }
+  .s-outer { background: var(--wash-sand); }
+  .s-vx { background: var(--wash-blue); }
+  .s-inner { background: var(--color-paper); }
+  .seg-t { font-family: var(--font-label); font-size: var(--text-xs); color: var(--color-ink); overflow-wrap: anywhere; }
+  .seg-b { font-family: var(--font-code); font-size: var(--text-xs); color: var(--color-accent); }
+  .seg-s { font-family: var(--font-code); font-size: 0.7rem; color: var(--color-graphite); overflow-wrap: anywhere; }
+  .sum { margin: var(--space-3) 0 0; max-width: 72ch; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+  .sum strong { color: var(--color-ink); font-weight: 500; }
+  .sum code { font-family: var(--font-code); font-size: 0.9em; }
+</style>

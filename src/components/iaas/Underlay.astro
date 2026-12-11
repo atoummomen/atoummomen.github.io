@@ -1,0 +1,83 @@
+---
+/*
+  Underlay and host identity, from host-config/<node>/{hostname,hosts,netplan.yaml}
+  and scripts/bridge-init (netnode's external NIC on br-ex). Each node has a
+  MAC-matched management NIC (DHCP) and a static infrastructure NIC.
+*/
+const nodes = [
+  { name: 'compute1', alias: 'compute-1', role: 'compute', ip: '192.168.56.101', x: 30 },
+  { name: 'compute2', alias: 'compute-2', role: 'compute', ip: '192.168.56.102', x: 270 },
+  { name: 'compute3', alias: 'compute-3', role: 'compute', ip: '192.168.56.103', x: 510 },
+  { name: 'netnode', alias: 'netnode', role: 'network · storage', ip: '192.168.56.100', x: 750 },
+];
+---
+<figure class="fig">
+  <div class="scroll-x">
+    <svg viewBox="0 0 1040 380" role="img" aria-labelledby="ul-t">
+      <title id="ul-t">Four nodes. Each has eth0, a DHCP management interface, and eth1, a static infrastructure interface on 192.168.56.0/24: compute1 .101, compute2 .102, compute3 .103, netnode .100. The infrastructure network carries VXLAN, east-west, iSCSI and control traffic. netnode also attaches an external NIC to br-ex.</title>
+      {nodes.map((n) => {
+        const w = n.name === 'netnode' ? 260 : 210;
+        const chips = n.name === 'netnode' ? [['eth0', 'mgmt · DHCP'], ['eth1', n.ip.replace('192.168.56', '…')], ['eth2', 'external']] : [['eth0', 'mgmt · DHCP'], ['eth1', n.ip.replace('192.168.56', '…')]];
+        const cw = (w - 24 - (chips.length - 1) * 8) / chips.length;
+        return (
+          <g>
+            <rect class="node" x={n.x} y="24" width={w} height="150" rx="10" />
+            <text class="n-t" x={n.x + 16} y="54">{n.name}</text>
+            <text class="n-s" x={n.x + 16} y="74">{n.role}</text>
+            <text class="n-s" x={n.x + 16} y="92">/etc/hosts: {n.alias}</text>
+            {chips.map(([nic, sub], i) => {
+              const cx = n.x + 12 + i * (cw + 8);
+              const cls = nic === 'eth1' ? 'nic nic-infra' : nic === 'eth2' ? 'nic nic-ext' : 'nic';
+              return (
+                <g>
+                  <rect class={cls} x={cx} y="112" width={cw} height="46" rx="5" />
+                  <text class="c-t" x={cx + cw / 2} y="131" text-anchor="middle">{nic}</text>
+                  <text class="c-s" x={cx + cw / 2} y="148" text-anchor="middle">{sub}</text>
+                  {nic === 'eth0' && <path class="wire dash" d={`M${cx + cw / 2} 158V222`} />}
+                  {nic === 'eth1' && <path class="wire strong" d={`M${cx + cw / 2} 158V264`} />}
+                  {nic === 'eth2' && <path class="wire ext" d={`M${cx + cw / 2} 158V196H1028V330H1010`} />}
+                </g>
+              );
+            })}
+          </g>
+        );
+      })}
+      <path class="mgmt" d="M30 222H1000" />
+      <text class="l-t" x="30" y="214">management · DHCP on eth0 (ens33, matched by MAC)</text>
+      <rect class="infra" x="30" y="264" width="980" height="40" rx="6" />
+      <text class="i-t" x="48" y="289">infrastructure underlay · eth1 (ens34) · 192.168.56.0/24 · static</text>
+      {['VXLAN overlay', 'east-west VM traffic', 'iSCSI storage', 'control traffic'].map((t, i) => (
+        <g><rect class="carry" x={30 + i * 170} y="320" width="160" height="30" rx="15" /><text class="c-s" x={110 + i * 170} y="340" text-anchor="middle">{t}</text></g>
+      ))}
+      <rect class="ext-box" x="860" y="314" width="150" height="44" rx="6" />
+      <text class="c-t" x="935" y="333" text-anchor="middle">external network</text>
+      <text class="c-s" x="935" y="349" text-anchor="middle">via br-ex on netnode</text>
+    </svg>
+  </div>
+  <figcaption>Two networks on every node. Management stays on eth0; everything the infrastructure itself does travels on the static eth1 network, with names fixed in /etc/hosts rather than resolved by DNS.</figcaption>
+</figure>
+
+<style>
+  .fig { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  svg { display: block; width: 100%; min-width: 48rem; height: auto; }
+  figcaption { font-size: var(--text-xs); color: var(--color-graphite); max-width: 75ch; }
+  .node { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .n-t { font-family: var(--font-display); font-size: 20px; fill: var(--color-ink); }
+  .n-s { font-family: var(--font-code); font-size: 11px; fill: var(--color-graphite); }
+  .nic { fill: var(--color-paper-deep); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .nic-infra { fill: var(--wash-sand); }
+  .nic-ext { fill: var(--wash-sage); }
+  .c-t { font-family: var(--font-code); font-size: 13px; fill: var(--color-ink); }
+  .c-s { font-family: var(--font-label); font-size: 11px; fill: var(--color-graphite); }
+  .wire { fill: none; stroke: var(--color-line); stroke-width: var(--stroke-hairline); }
+  .dash { stroke-dasharray: 3 4; }
+  .strong { stroke: var(--wash-sand-ink); stroke-width: 2; }
+  .ext { stroke: var(--wash-sage-ink); stroke-width: 1.5; }
+  .mgmt { stroke: var(--color-line); stroke-width: 1.5; stroke-dasharray: 3 4; }
+  .l-t { font-family: var(--font-label); font-size: 11px; fill: var(--color-graphite); }
+  .infra { fill: var(--wash-sand); stroke: var(--wash-sand-ink); stroke-width: var(--stroke-diagram); }
+  .i-t { font-family: var(--font-code); font-size: 13px; fill: var(--color-ink); }
+  .carry { fill: var(--color-paper); stroke: var(--wash-sand-ink); stroke-width: var(--stroke-hairline); }
+  .ext-box { fill: var(--wash-sage); stroke: var(--wash-sage-ink); stroke-width: var(--stroke-hairline); }
+</style>

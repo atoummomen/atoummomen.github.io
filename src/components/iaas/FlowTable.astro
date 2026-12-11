@@ -1,0 +1,107 @@
+---
+/*
+  compute1's br-tun table, as installed by scripts/br-tun-reload/br-tun-reload-compute1.sh.
+  The three inbound rules per VNI (one per tunnel port) are folded into one row each.
+  Pick a frame to see which rule wins: higher priority first, then the match.
+*/
+const rows = [
+  { id: 'learned', pri: '11', match: 'dl_vlan = V, dl_dst = <MAC learned from a tunnel>', act: 'strip VLAN, load tun_id, output to that tunnel', note: 'installed at runtime by learn(), hard_timeout 300 s', learned: true },
+  { id: 'o50', pri: '10', match: "in_port = patch-int, dl_vlan = 50", act: 'set_field:0x64 → tun_id, strip_vlan, NORMAL' },
+  { id: 'o60', pri: '10', match: "in_port = patch-int, dl_vlan = 60", act: 'set_field:0xC8 → tun_id, strip_vlan, NORMAL' },
+  { id: 'o70', pri: '10', match: "in_port = patch-int, dl_vlan = 70", act: 'set_field:0x12C → tun_id, strip_vlan, NORMAL' },
+  { id: 'i100', pri: '10', match: 'in_port = vxlan12 | vxlan13 | vxlan1n, tun_id = 0x64', act: 'mod_vlan_vid:50, learn(…), output:patch-int' },
+  { id: 'i200', pri: '10', match: 'in_port = vxlan12 | vxlan13 | vxlan1n, tun_id = 0xC8', act: 'mod_vlan_vid:60, learn(…), output:patch-int' },
+  { id: 'i300', pri: '10', match: 'in_port = vxlan12 | vxlan13 | vxlan1n, tun_id = 0x12C', act: 'mod_vlan_vid:70, learn(…), output:patch-int' },
+  { id: 'drop', pri: '0', match: 'anything else', act: 'drop' },
+];
+const frames = [
+  { k: 'a', label: 'From br-int · VLAN 60 · unknown destination', hit: 'o60', skip: ['learned'],
+    why: 'No learned rule knows this destination yet, so the priority-10 rule for VLAN 60 matches. The frame is tagged with VNI 200, its VLAN is stripped, and NORMAL switching sends it out to the tunnels.' },
+  { k: 'b', label: 'From br-int · VLAN 50 · destination learned on vxlan12', hit: 'learned', skip: [],
+    why: 'A rule learned earlier (priority 11) matches the VLAN and destination MAC. It beats the generic priority-10 rule and sends the frame, as VNI 100, straight down the one tunnel where that MAC lives.' },
+  { k: 'c', label: 'From vxlan13 · tun_id 0x12C', hit: 'i300', skip: ['learned'],
+    why: 'An inbound frame for VNI 300. It gets VLAN 70 back, goes to br-int, and learn() records "this sender is behind vxlan13", so replies will not need to flood.' },
+  { k: 'd', label: 'From br-int · VLAN 80', hit: 'drop', skip: ['learned', 'o50', 'o60', 'o70'],
+    why: 'No tenant uses VLAN 80. Nothing above matches, so the priority-0 rule drops it: only mapped tenants can reach the tunnels.' },
+];
+---
+<div class="ft" data-ft data-hit="o60">
+  <div class="pick" role="group" aria-label="Frame">
+    {frames.map((f, i) => <button type="button" data-frame={f.k} aria-pressed={i === 0 ? 'true' : 'false'}>{f.label}</button>)}
+  </div>
+  <div class="table-x">
+    <table>
+      <thead><tr><th>priority</th><th>match</th><th>actions</th></tr></thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr data-row={r.id} class={r.learned ? 'learned' : ''}>
+            <td class="pri">{r.pri}</td>
+            <td><code>{r.match}</code>{r.note && <span class="rn">{r.note}</span>}</td>
+            <td><code>{r.act}</code></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <p class="why" data-why aria-live="polite"></p>
+
+  <figure class="learn">
+    <figcaption class="label">What learn() writes</figcaption>
+    <div class="learn-row">
+      <div class="lbox in"><span class="label">frame arrives</span><code>from vxlan13 · VNI 300 · src MAC = M</code></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="lbox out"><span class="label">new rule, priority 11, 300 s</span><code>VLAN 70 and dst MAC = M → strip VLAN, tun_id 0x12C, output vxlan13</code></div>
+    </div>
+    <p class="note">The learn() action copies the sender's MAC, the VLAN and the arriving tunnel into a new rule, so the reply goes back unicast through the same tunnel instead of flooding all three.</p>
+  </figure>
+
+  <script type="application/json" data-frames set:html={JSON.stringify(frames)} />
+</div>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-ft]')) {
+    const frames = JSON.parse(root.querySelector('[data-frames]')!.textContent!) as { k: string; hit: string; skip: string[]; why: string }[];
+    const show = (k: string) => {
+      const f = frames.find((x) => x.k === k)!;
+      root.querySelectorAll<HTMLButtonElement>('[data-frame]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.frame === k)));
+      root.querySelectorAll<HTMLTableRowElement>('[data-row]').forEach((tr) => {
+        tr.classList.toggle('hit', tr.dataset.row === f.hit);
+        tr.classList.toggle('miss', f.skip.includes(tr.dataset.row!));
+      });
+      root.querySelector('[data-why]')!.textContent = f.why;
+    };
+    root.querySelectorAll<HTMLButtonElement>('[data-frame]').forEach((b) => b.addEventListener('click', () => show(b.dataset.frame!)));
+    show('a');
+  }
+</script>
+
+<style>
+  .ft { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .pick { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .pick button { font-family: var(--font-label); font-size: var(--text-sm); padding: var(--space-2) var(--space-4); border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); background: transparent; color: var(--color-ink); cursor: pointer; text-align: left; }
+  .pick button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }
+  .table-x { overflow-x: auto; }
+  table { width: 100%; min-width: 46rem; border-collapse: collapse; }
+  th { text-align: left; font-family: var(--font-label); font-weight: 400; font-size: var(--text-xs); color: var(--color-graphite); padding: var(--space-2) var(--space-3); border-bottom: var(--stroke-hairline) solid var(--color-ink); }
+  td { padding: var(--space-3); border-bottom: var(--stroke-hairline) solid var(--color-rule); vertical-align: top; transition: background var(--duration-fast), opacity var(--duration-fast); }
+  td code { font-family: var(--font-code); font-size: var(--text-xs); color: var(--color-ink); }
+  .pri { font-family: var(--font-code); font-size: var(--text-sm); width: 5rem; }
+  .rn { display: block; margin-top: var(--space-1); font-family: var(--font-label); font-size: var(--text-xs); color: var(--color-graphite); }
+  tr.learned td { background: var(--color-paper-deep); }
+  tr.learned td:first-child { border-left: 3px dashed var(--wash-blue-ink); }
+  tr.hit td { background: var(--wash-blue); }
+  tr.hit td:first-child { border-left: 3px solid var(--color-accent); }
+  tr.miss td { opacity: 0.45; text-decoration: line-through; text-decoration-color: var(--color-line); }
+  .why { margin: 0; min-height: 3.2em; max-width: 72ch; line-height: var(--leading-text); }
+
+  .learn { margin: 0; display: grid; gap: var(--space-3); padding: var(--space-5); background: var(--color-paper-deep); border-radius: var(--radius-sm); }
+  .learn figcaption { color: var(--color-accent); }
+  .learn-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: center; }
+  @media (min-width: 48rem) { .learn-row { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.4fr); } }
+  .lbox { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); background: var(--color-paper); }
+  .lbox.out { border-color: var(--wash-blue-ink); border-style: dashed; }
+  .lbox .label { color: var(--color-graphite); }
+  .lbox code { font-family: var(--font-code); font-size: var(--text-xs); overflow-wrap: anywhere; }
+  .arrow { font-size: var(--text-lg); color: var(--color-accent); text-align: center; }
+  .note { margin: 0; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); max-width: 72ch; }
+</style>

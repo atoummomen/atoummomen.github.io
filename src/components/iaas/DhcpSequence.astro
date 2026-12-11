@@ -1,0 +1,87 @@
+---
+/*
+  How a VM on compute1 gets its address from netnode, built from libvirt portgroups,
+  the br-tun flows and the dnsmasq configs in scripts/neutron-sim-reload/.
+  The exchange itself is standard DHCP; the hops and values are the lab's.
+*/
+const lanes = [
+  { x: 110, t: 'tc1red', s: 'VM on compute1' },
+  { x: 370, t: 'compute1 OVS', s: 'br-int → br-tun' },
+  { x: 630, t: 'netnode OVS', s: 'br-tun → br-int' },
+  { x: 890, t: 'qd-vnetred', s: 'dnsmasq · 192.168.0.2' },
+];
+const msgs = [
+  { y: 130, a: 0, b: 1, t: 'DHCPDISCOVER (broadcast)', s: 'tagged VLAN 50 on br-int' },
+  { y: 180, a: 1, b: 2, t: 'VNI 100 over VXLAN', s: 'flooded by NORMAL to every tunnel', flood: true },
+  { y: 230, a: 2, b: 3, t: 'VLAN 50 again', s: 'reaches the red DHCP port only' },
+  { y: 290, a: 3, b: 0, t: 'DHCPOFFER', s: 'address .200–.254 · router .1 · DNS 8.8.8.8', back: true },
+  { y: 350, a: 0, b: 3, t: 'DHCPREQUEST (broadcast)', s: 'same overlay path as the discover' },
+  { y: 410, a: 3, b: 0, t: 'DHCPACK', s: 'lease recorded; at most 55 leases', back: true },
+];
+const conf = [
+  ['red', 'qd-vnetred', '192.168.0.200–254', '192.168.0.1'],
+  ['blue', 'qd-vnetblue', '192.168.1.200–254', '192.168.1.1'],
+  ['green', 'qd-vnetgrn', '192.168.2.200–254', '192.168.2.1'],
+];
+---
+<figure class="fig">
+  <div class="scroll-x">
+    <svg viewBox="0 0 1000 450" role="img" aria-labelledby="dh-t">
+      <title id="dh-t">DHCP across the overlay: tc1red broadcasts a discover on VLAN 50; compute1's br-tun sends it as VNI 100 over the tunnels; netnode maps it back to VLAN 50 where dnsmasq in qd-vnetred answers with an address between .200 and .254, router 192.168.0.1 and DNS 8.8.8.8; request and acknowledgement follow the same way.</title>
+      <defs><marker id="dh-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
+      {lanes.map((l, i) => (
+        <g>
+          <rect class={`hd ${i === 3 ? 'hd-ns' : i === 0 ? 'hd-vm' : ''}`} x={l.x - 90} y="20" width="180" height="56" rx="8" />
+          <text class="hd-t" x={l.x} y="44" text-anchor="middle">{l.t}</text>
+          <text class="hd-s" x={l.x} y="62" text-anchor="middle">{l.s}</text>
+          <path class="life" d={`M${l.x} 76V440`} />
+        </g>
+      ))}
+      {msgs.map((m) => {
+        const x1 = lanes[m.a].x, x2 = lanes[m.b].x;
+        return (
+          <g class={`msg ${m.back ? 'back' : ''} ${m.flood ? 'flood' : ''}`}>
+            <path d={`M${x1 + (x2 > x1 ? 6 : -6)} ${m.y}H${x2 + (x2 > x1 ? -8 : 8)}`} marker-end="url(#dh-a)" />
+            <text class="m-t" x={(x1 + x2) / 2} y={m.y - 8} text-anchor="middle">{m.t}</text>
+            <text class="m-s" x={(x1 + x2) / 2} y={m.y + 16} text-anchor="middle">{m.s}</text>
+          </g>
+        );
+      })}
+    </svg>
+  </div>
+  <div class="conf">
+    <p class="label">dnsmasq, per tenant</p>
+    <div class="table-x">
+      <table>
+        <thead><tr><th>tenant</th><th>namespace</th><th>range</th><th>gateway (option 3)</th><th>DNS (option 6)</th><th>lease max</th></tr></thead>
+        <tbody>{conf.map(([t, ns, r, gw]) => <tr><th scope="row"><span class={`dot d-${t}`}></span>{t}</th><td>{ns}</td><td>{r}</td><td>{gw}</td><td>8.8.8.8</td><td>55</td></tr>)}</tbody>
+      </table>
+    </div>
+  </div>
+</figure>
+
+<style>
+  .fig { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  svg { display: block; width: 100%; min-width: 48rem; height: auto; }
+  .hd { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .hd-vm { fill: var(--wash-peach); }
+  .hd-ns { fill: var(--color-paper-deep); stroke-dasharray: 6 4; }
+  .hd-t { font-family: var(--font-code); font-size: 14px; fill: var(--color-ink); }
+  .hd-s { font-family: var(--font-label); font-size: 11px; fill: var(--color-graphite); }
+  .life { stroke: var(--color-line); stroke-width: var(--stroke-hairline); stroke-dasharray: 2 4; }
+  .msg path { fill: none; stroke: var(--color-ink); stroke-width: 1.5; }
+  .msg.back path { stroke: var(--color-accent); }
+  .msg.flood path { stroke: var(--wash-blue-ink); stroke-dasharray: 6 4; }
+  .ah { fill: var(--color-ink); }
+  .m-t { font-family: var(--font-code); font-size: 12.5px; fill: var(--color-ink); }
+  .m-s { font-family: var(--font-label); font-size: 11px; fill: var(--color-graphite); }
+  .conf .label { margin: 0 0 var(--space-3); color: var(--color-accent); }
+  .table-x { overflow-x: auto; }
+  table { width: 100%; min-width: 40rem; border-collapse: collapse; }
+  th, td { padding: var(--space-2) var(--space-3); border-bottom: var(--stroke-hairline) solid var(--color-rule); text-align: left; font-family: var(--font-code); font-size: var(--text-xs); }
+  thead th { font-family: var(--font-label); font-weight: 400; color: var(--color-graphite); }
+  th[scope="row"] { font-family: var(--font-label); font-weight: 500; font-size: var(--text-sm); }
+  .dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; margin-right: var(--space-2); border: var(--stroke-hairline) solid var(--color-ink); }
+  .d-red { background: var(--wash-peach); } .d-blue { background: var(--wash-blue); } .d-green { background: var(--wash-sage); }
+</style>

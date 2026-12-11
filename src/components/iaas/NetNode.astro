@@ -1,0 +1,134 @@
+---
+/*
+  Inside netnode, from scripts/neutron-sim-reload/neutron-sim-reload.sh,
+  scripts/bridge-init (netnode part) and scripts/br-tun-reload/br-tun-reload-netnode.sh.
+  Namespaces are dashed boxes; every tap is an OVS internal port on br-int with a VLAN tag.
+*/
+const dhcp = [
+  { ns: 'qd-vnetred', tap: 'qd-vnetred-tap', ip: '192.168.0.2/24', tag: 50, t: 'red', x: 40 },
+  { ns: 'qd-vnetblue', tap: 'qd-vnetblue-tap', ip: '192.168.1.2/24', tag: 60, t: 'blue', x: 240 },
+  { ns: 'qd-vnetgrn', tap: 'qd-vnetgrn-tap', ip: '192.168.2.2/24', tag: 70, t: 'green', x: 440 },
+];
+const rports = [
+  { tap: 'qr-vnetred-tap', ip: '192.168.0.1', tag: 50, t: 'red' },
+  { tap: 'qr-vnetblue-tap', ip: '192.168.1.1', tag: 60, t: 'blue' },
+  { tap: 'qr-vnetgrn-tap', ip: '192.168.2.1', tag: 70, t: 'green' },
+  { tap: 'qg-tap', ip: '192.168.96.20', tag: 3, t: 'ext' },
+];
+const notes = [
+  ['DHCP namespaces', 'One namespace per tenant, each running dnsmasq on an OVS internal port tagged with that tenant\'s VLAN. The address range, gateway, DNS server and lease limit come from a per-tenant config.'],
+  ['Router namespace', 'qr-vnet holds one port in each tenant subnet (.1) and routes between them and the outside, with IP forwarding enabled inside the namespace only.'],
+  ['External port and SNAT', 'qg-tap (192.168.96.20) sits on VLAN 3, the external network. Its default route points at 192.168.96.2, and everything leaving through it is source-NATed to 192.168.96.20.'],
+  ['br-int to br-ex', 'The patch pair int-br-ex and phy-br-ex joins the integration bridge to the external bridge. Flows strip VLAN 3 from traffic heading out, tag untagged traffic coming in with VLAN 3, and drop anything from br-int that is not on VLAN 3.'],
+  ['Tunnels to the compute nodes', 'br-tun runs the same VLAN to VNI program as the compute nodes, over vxlann1, vxlann2 and vxlann3.'],
+  ['External NIC', 'A physical NIC attached to br-ex connects the lab to the outside network.'],
+];
+---
+<figure class="fig">
+  <div class="scroll-x">
+    <svg viewBox="0 0 1000 620" role="img" aria-labelledby="nn-t">
+      <title id="nn-t">Inside netnode: three DHCP namespaces (qd-vnetred 192.168.0.2, qd-vnetblue 192.168.1.2, qd-vnetgrn 192.168.2.2) and a router namespace qr-vnet with ports 192.168.0.1, 192.168.1.1, 192.168.2.1 and qg-tap 192.168.96.20 on VLAN 3, all as tagged internal ports on br-int. br-int connects to br-tun (VXLAN to the compute nodes over eth1) and through int-br-ex and phy-br-ex to br-ex and the external NIC.</title>
+      <rect class="host" x="20" y="20" width="960" height="580" rx="12" />
+      <text class="h-t" x="40" y="50">netnode</text>
+      <text class="h-s" x="140" y="50">192.168.56.100 · network services · storage target</text>
+
+      {dhcp.map((d) => (
+        <g>
+          <rect class="ns" x={d.x} y="70" width="180" height="96" rx="8" />
+          <text class="ns-t" x={d.x + 12} y="90">{d.ns}</text>
+          <text class="s" x={d.x + 12} y="108">dnsmasq</text>
+          <rect class={`tap t-${d.t}`} x={d.x + 12} y="120" width="156" height="34" rx="4" />
+          <text class="s" x={d.x + 20} y="134">{d.tap}</text>
+          <text class="c" x={d.x + 20} y="149">{d.ip}</text>
+          <path class="wire" d={`M${d.x + 90} 154V282`} />
+          <text class="tag" x={d.x + 96} y="270">tag {d.tag}</text>
+        </g>
+      ))}
+
+      <rect class="ns router" x="640" y="70" width="320" height="200" rx="8" />
+      <text class="ns-t" x="654" y="90">qr-vnet · router</text>
+      <text class="s" x="654" y="108">ip_forward · SNAT .96.20 · gw .96.2</text>
+      {rports.map((p, i) => (
+        <g>
+          <rect class={`tap t-${p.t}`} x={654 + (i % 2) * 150} y={122 + Math.floor(i / 2) * 64} width="142" height="48" rx="4" />
+          <text class="s" x={662 + (i % 2) * 150} y={140 + Math.floor(i / 2) * 64}>{p.tap}</text>
+          <text class="c" x={662 + (i % 2) * 150} y={158 + Math.floor(i / 2) * 64}>{p.ip}</text>
+        </g>
+      ))}
+      <path class="wire" d="M725 234V282 M875 234V282" />
+      <text class="tag" x="731" y="262">50 · 70</text>
+      <text class="tag" x="881" y="262">60 · 3</text>
+
+      <rect class="bridge" x="40" y="282" width="920" height="56" rx="8" />
+      <text class="b-t" x="56" y="316">br-int</text>
+      <circle class="port" cx="180" cy="338" r="7" /><text class="s" x="190" y="356">patch-tun</text>
+      <circle class="port" cx="820" cy="338" r="7" /><text class="s" x="830" y="356">int-br-ex</text>
+
+      <path class="wire patch" d="M180 345V404" />
+      <rect class="bridge tun" x="40" y="404" width="420" height="64" rx="8" />
+      <text class="b-t" x="56" y="430">br-tun</text>
+      <text class="s" x="56" y="450">VLAN ⇄ VNI · learn()</text>
+      {['vxlann1', 'vxlann2', 'vxlann3'].map((p, i) => (
+        <g><circle class="port vx" cx={240 + i * 80} cy="468" r="6" /><text class="s" x={240 + i * 80} y="486" text-anchor="middle">{p}</text></g>
+      ))}
+      <path class="wire vxw" d="M240 474 C 240 520, 250 520, 250 540 M320 474V540 M400 474 C 400 520, 390 520, 390 540" />
+      <rect class="eth" x="200" y="540" width="240" height="38" rx="6" />
+      <text class="c" x="320" y="564" text-anchor="middle">eth1 · underlay · to compute1–3</text>
+
+      <path class="wire patch" d="M820 345V404" />
+      <rect class="bridge ex" x="580" y="404" width="380" height="64" rx="8" />
+      <text class="b-t" x="596" y="430">br-ex</text>
+      <text class="s" x="596" y="450">VLAN 3 inside ⇄ untagged outside · drop the rest</text>
+      <circle class="port" cx="820" cy="404" r="7" /><text class="s" x="830" y="398">phy-br-ex</text>
+      <path class="wire ext" d="M770 468V540" />
+      <rect class="extbox" x="640" y="540" width="300" height="38" rx="6" />
+      <text class="c" x="790" y="564" text-anchor="middle">external NIC · 192.168.96.0/24 · gw .2</text>
+
+      {[[1, 28, 118], [2, 628, 170], [3, 950, 218], [4, 808, 378], [5, 28, 436], [6, 628, 559]].map(([n, x, y]) => (
+        <g class="co"><circle cx={x} cy={y} r="11" /><text x={x} y={y + 4} text-anchor="middle">{n}</text></g>
+      ))}
+    </svg>
+  </div>
+  <ol class="notes">
+    {notes.map(([t, d], i) => <li><span class="n">{i + 1}</span><div><strong>{t}</strong><p>{d}</p></div></li>)}
+  </ol>
+</figure>
+
+<style>
+  .fig { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  svg { display: block; width: 100%; min-width: 48rem; height: auto; }
+  .host { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .h-t { font-family: var(--font-display); font-size: 22px; fill: var(--color-ink); }
+  .h-s { font-family: var(--font-code); font-size: 12px; fill: var(--color-graphite); }
+  .ns { fill: var(--color-paper-deep); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); stroke-dasharray: 6 4; }
+  .router { fill: var(--wash-sage); fill-opacity: 0.35; }
+  .ns-t { font-family: var(--font-code); font-size: 13px; fill: var(--color-ink); }
+  .tap { stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .t-red { fill: var(--wash-peach); } .t-blue { fill: var(--wash-blue); } .t-green { fill: var(--wash-sage); } .t-ext { fill: var(--wash-sand); }
+  .s { font-family: var(--font-code); font-size: 11px; fill: var(--color-graphite); }
+  .c { font-family: var(--font-code); font-size: 12px; fill: var(--color-ink); }
+  .tag { font-family: var(--font-code); font-size: 10.5px; fill: var(--color-accent); }
+  .wire { fill: none; stroke: var(--color-line); stroke-width: var(--stroke-diagram); }
+  .patch { stroke-dasharray: 3 3; }
+  .vxw { stroke: var(--wash-blue-ink); stroke-dasharray: 5 4; }
+  .ext { stroke: var(--wash-sage-ink); stroke-width: 2; }
+  .bridge { fill: var(--color-paper-deep); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .tun { fill: var(--wash-blue); fill-opacity: 0.55; }
+  .ex { fill: var(--wash-sand); fill-opacity: 0.7; }
+  .b-t { font-family: var(--font-code); font-size: 16px; fill: var(--color-ink); }
+  .port { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .vx { fill: var(--wash-blue); }
+  .eth { fill: var(--wash-sand); stroke: var(--wash-sand-ink); stroke-width: var(--stroke-diagram); }
+  .extbox { fill: var(--wash-sage); stroke: var(--wash-sage-ink); stroke-width: var(--stroke-diagram); }
+  .co circle { fill: var(--color-accent); }
+  .co text { font-family: var(--font-label); font-size: 12px; font-weight: 600; fill: var(--color-on-accent); }
+
+  .notes { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4) var(--space-6); }
+  @media (min-width: 48rem) { .notes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 72rem) { .notes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .notes li { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr); gap: var(--space-3); }
+  .n { width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--color-accent); color: var(--color-on-accent); font-family: var(--font-label); font-size: var(--text-xs); font-weight: 600; display: grid; place-items: center; }
+  .notes strong { font-family: var(--font-display); font-weight: 400; font-size: var(--text-md); }
+  .notes p { margin: var(--space-1) 0 0; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+</style>

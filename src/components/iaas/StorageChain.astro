@@ -1,0 +1,70 @@
+---
+/*
+  Persistent block storage, end to end, from persistent-storage/{lvm,iscsi,vm-integration}
+  and the -lv domain XMLs. Real names throughout; LUN numbering from the iSCSI README.
+*/
+const luns = [
+  [1, 'tc1red-lvm', 'tc1red-lv', 'compute1'], [2, 'tc1blue-lvm', 'tc1blue-lv', 'compute1'], [3, 'tc1green-lvm', 'tc1green-lv', 'compute1'],
+  [4, 'tc2red-lvm', 'tc2red-lv', 'compute2'], [5, 'tc2blue-lvm', 'tc2blue-lv', 'compute2'],
+  [6, 'tc3blue-lvm', 'tc3blue-lv', 'compute3'], [7, 'tc3green-lvm', 'tc3green-lv', 'compute3'],
+] as const;
+const steps = [
+  { side: 'netnode', t: 'Physical disk → PV → VG', c: 'pvcreate /dev/sdb\nvgcreate cinder-volumes /dev/sdb', n: 'once per lab' },
+  { side: 'netnode', t: 'One logical volume per VM', c: 'lvcreate --name tc1blue-lvm --size 2G cinder-volumes\nqemu-img convert alpine.img alpine.raw\ndd if=alpine.raw of=/dev/cinder-volumes/tc1blue-lvm', n: 'a raw OS image is written straight into the LV' },
+  { side: 'netnode', t: 'iSCSI target, one LUN per LV', c: 'tgtadm --lld iscsi --mode target --op new --tid=1 \\\n  --targetname iqn.2009-02.com.example:for.all\ntgtadm --lld iscsi --mode target --op bind --tid 1 -I ALL\ntgtadm … --mode logicalunit --op new --tid 1 --lun 1 \\\n  -b /dev/cinder-volumes/tc1red-lvm', n: 'portal 192.168.56.100:3260 on the underlay' },
+  { side: 'compute', t: 'Initiator: discover and log in', c: 'iscsiadm -m discovery -t st -p 192.168.56.100\niscsiadm --mode node --targetname "iqn.2009-02.com.example:for.all" \\\n  --portal 192.168.56.100 --login', n: 'LUNs appear under /dev/disk/by-path/' },
+  { side: 'compute', t: 'libvirt boots from the block device', c: "<disk type='block' device='disk'>\n  <driver name='qemu' type='raw' cache='none' io='native'/>\n  <source dev='/dev/disk/by-path/ip-192.168.56.100:3260-\n    iscsi-iqn.2009-02.com.example:for.all-lun-1'/>\n  <target dev='vda' bus='virtio'/>\n</disk>", n: 'no image file on the compute node' },
+];
+---
+<div class="store">
+  <ol class="chain">
+    {steps.map((s, i) => (
+      <li class={`step side-${s.side}`}>
+        <div class="rail" aria-hidden="true"><span class="dot">{i + 1}</span></div>
+        <div class="body">
+          <p class="label">{s.side === 'netnode' ? 'netnode · storage target' : 'compute node · initiator'}</p>
+          <h4>{s.t}</h4>
+          <pre><code>{s.c}</code></pre>
+          <p class="n">{s.n}</p>
+        </div>
+      </li>
+    ))}
+  </ol>
+
+  <figure class="luns">
+    <figcaption class="label">LUN map: one logical volume per persistent VM</figcaption>
+    <div class="table-x">
+      <table>
+        <thead><tr><th>LUN</th><th>logical volume</th><th>VM definition</th><th>runs on</th></tr></thead>
+        <tbody>{luns.map(([l, lv, vm, node]) => <tr><td class="num">{l}</td><td>/dev/cinder-volumes/{lv}</td><td>{vm}.xml</td><td>{node}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <p class="note">What persists on netnode: the filesystem, the installed OS and the VM's data, even if a compute node reboots. What may need redoing after a netnode reboot, unless made persistent: the target binding, the LUN exports and the initiator logins.</p>
+  </figure>
+</div>
+
+<style>
+  .store { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
+  .chain { margin: 0; padding: 0; list-style: none; }
+  .step { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); }
+  .rail { position: relative; display: flex; justify-content: center; }
+  .rail::before { content: ""; position: absolute; top: 0; bottom: 0; width: 2px; background: var(--wash-sand-ink); }
+  .side-compute .rail::before { background: var(--wash-blue-ink); }
+  .step:first-child .rail::before { top: 1rem; }
+  .step:last-child .rail::before { bottom: auto; height: 1rem; }
+  .dot { position: relative; z-index: 1; width: 1.75rem; height: 1.75rem; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-label); font-size: var(--text-xs); font-weight: 600; background: var(--wash-sand); border: 2px solid var(--wash-sand-ink); color: var(--color-ink); }
+  .side-compute .dot { background: var(--wash-blue); border-color: var(--wash-blue-ink); }
+  .body { padding-bottom: var(--space-6); display: grid; gap: var(--space-2); min-width: 0; }
+  .body .label { margin: 0; color: var(--color-graphite); }
+  .body h4 { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .body pre { margin: 0; overflow-x: auto; padding: var(--space-3) var(--space-4); background: var(--color-ink); color: var(--color-paper); border-radius: var(--radius-sm); font-family: var(--font-code); font-size: var(--text-xs); line-height: 1.6; }
+  .n { margin: 0; font-size: var(--text-sm); color: var(--color-graphite); }
+  .luns { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-5); background: var(--color-paper-deep); border-radius: var(--radius-sm); }
+  .luns figcaption { color: var(--color-accent); }
+  .table-x { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: var(--space-2) var(--space-2); border-bottom: var(--stroke-hairline) solid var(--color-rule); text-align: left; font-family: var(--font-code); font-size: var(--text-xs); white-space: nowrap; }
+  thead th { font-family: var(--font-label); font-weight: 400; color: var(--color-graphite); }
+  .num { color: var(--color-accent); }
+  .note { margin: 0; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+</style>

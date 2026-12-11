@@ -1,0 +1,119 @@
+---
+/*
+  The migration cases from vm-migration/: tc1red (local qcow2 image) and tc1red-lv
+  (iSCSI LUN), compute1 → compute2. Choose a case to see what actually crosses
+  the underlay. Offline + LUN has no procedure file of its own; it follows from the
+  storage model stated in the module README (no disk copy for persistent storage).
+*/
+const cases = {
+  'off-local': { label: 'Offline · local image', vm: 'tc1red', moves: ['xml', 'disk'], running: false,
+    cmd: 'virsh dumpxml tc1red > tc1red.xml\nscp tc1red.xml 192.168.56.102:~\nscp images/tc1red.img 192.168.56.102:~/images/\n# on compute2\nvirsh define tc1red.xml\nvirsh start tc1red',
+    note: 'The VM is stopped. Both its definition and its disk image are copied, because the disk lives only on compute1.' },
+  'off-lun': { label: 'Offline · iSCSI LUN', vm: 'tc1red-lv', moves: ['xml'], running: false, cmd: '',
+    note: 'The VM is stopped and only its definition needs to move: compute2 logs in to the same LUN on netnode. No disk copy.' },
+  'live-local': { label: 'Live · local image', vm: 'tc1red', moves: ['xml', 'state', 'disk'], running: true,
+    cmd: 'virsh migrate --live --copy-storage-all --persistent \\\n  --undefinesource --verbose tc1red qemu+ssh://192.168.56.102/system',
+    note: 'The VM keeps running. --copy-storage-all streams the local disk along with the memory and CPU state; --persistent defines it on compute2 and --undefinesource removes it from compute1.' },
+  'live-lun': { label: 'Live · iSCSI LUN', vm: 'tc1red-lv', moves: ['xml', 'state'], running: true,
+    cmd: 'virsh migrate --live --persistent --undefinesource \\\n  --verbose tc1red-lv qemu+ssh://192.168.56.102/system',
+    note: 'The VM keeps running; only its runtime state and definition move. The disk never leaves netnode, and both hosts see the same block device.' },
+};
+---
+<div class="mig" data-mig data-case="live-lun">
+  <div class="pick" role="group" aria-label="Migration case">
+    {Object.entries(cases).map(([k, c]) => <button type="button" data-pick={k} aria-pressed={k === 'live-lun' ? 'true' : 'false'}>{c.label}</button>)}
+  </div>
+
+  <div class="scroll-x">
+    <svg viewBox="0 0 1000 300" role="img" aria-labelledby="mig-t">
+      <title id="mig-t">Migrating a VM from compute1 to compute2. Depending on the case, the VM definition, the disk image and the running state cross the underlay; an iSCSI-backed disk stays on netnode and is reachable from both.</title>
+      <defs><marker id="mig-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
+      <rect class="host" x="30" y="30" width="300" height="180" rx="10" />
+      <text class="h-t" x="50" y="60">compute1</text><text class="h-s" x="50" y="78">source · .101</text>
+      <rect class="host" x="670" y="30" width="300" height="180" rx="10" />
+      <text class="h-t" x="690" y="60">compute2</text><text class="h-s" x="690" y="78">destination · .102</text>
+      <g class="vm-src"><rect class="vm" x="60" y="96" width="140" height="44" rx="6" /><text class="v" x="130" y="123" text-anchor="middle" data-vm>tc1red-lv</text></g>
+      <g class="vm-dst"><rect class="vm ghost" x="700" y="96" width="140" height="44" rx="6" /><text class="v" x="770" y="123" text-anchor="middle" data-vm2>tc1red-lv</text></g>
+      <g class="disk-local"><rect class="disk" x="60" y="152" width="140" height="36" rx="4" /><text class="s" x="130" y="175" text-anchor="middle">tc1red.img · qcow2</text></g>
+      <g class="disk-local-dst"><rect class="disk ghost" x="700" y="152" width="140" height="36" rx="4" /><text class="s" x="770" y="175" text-anchor="middle">tc1red.img · copied</text></g>
+      <text class="run" x="214" y="123" data-run>running</text>
+      <text class="run" x="854" y="123" data-run2>running</text>
+
+      {[['xml', 'VM definition (XML)', 104], ['state', 'memory and CPU state', 128], ['disk', 'disk image', 170]].map(([k, t, y]) => (
+        <g class={`mv mv-${k}`}>
+          <path d={`M340 ${y}H660`} marker-end="url(#mig-a)" />
+          <text class="m" x="500" y={(y as number) - 6} text-anchor="middle">{t}</text>
+        </g>
+      ))}
+      <text class="s" x="500" y="200" text-anchor="middle">over the underlay · SSH between compute nodes</text>
+
+      <g class="lun">
+        <rect class="nn" x="360" y="232" width="280" height="52" rx="8" />
+        <text class="v" x="500" y="254" text-anchor="middle">netnode · LUN 1 · tc1red-lvm</text>
+        <text class="s" x="500" y="272" text-anchor="middle">stays put; both hosts reach it over iSCSI</text>
+        <path class="iscsi" d="M360 258 C 260 258, 160 230, 130 188 M640 258 C 740 258, 840 230, 770 188" />
+      </g>
+    </svg>
+  </div>
+
+  <div class="detail">
+    <p class="note" data-note aria-live="polite"></p>
+    <pre data-pre><code data-cmd></code></pre>
+  </div>
+  <script type="application/json" data-cases set:html={JSON.stringify(cases)} />
+</div>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-mig]')) {
+    const cases = JSON.parse(root.querySelector('[data-cases]')!.textContent!) as Record<string, { vm: string; moves: string[]; running: boolean; cmd: string; note: string }>;
+    const show = (k: string) => {
+      const c = cases[k];
+      root.dataset.case = k;
+      root.dataset.lun = String(c.vm.endsWith('-lv'));
+      root.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pick === k)));
+      ['xml', 'state', 'disk'].forEach((m) => root.querySelector(`.mv-${m}`)!.classList.toggle('on', c.moves.includes(m)));
+      root.querySelector('[data-vm]')!.textContent = c.vm;
+      root.querySelector('[data-vm2]')!.textContent = c.vm;
+      root.querySelector('[data-run]')!.textContent = c.running ? 'running' : 'stopped';
+      root.querySelector('[data-run2]')!.textContent = c.running ? 'running' : 'defined, then started';
+      root.querySelector('[data-note]')!.textContent = c.note;
+      root.querySelector('[data-cmd]')!.textContent = c.cmd;
+      (root.querySelector('[data-pre]') as HTMLElement).hidden = !c.cmd;
+    };
+    root.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((b) => b.addEventListener('click', () => show(b.dataset.pick!)));
+    show(root.dataset.case!);
+  }
+</script>
+
+<style>
+  .mig { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .pick { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .pick button { font-family: var(--font-label); font-size: var(--text-sm); padding: var(--space-2) var(--space-4); border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); background: transparent; color: var(--color-ink); cursor: pointer; }
+  .pick button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  svg { display: block; width: 100%; min-width: 46rem; height: auto; }
+  .host { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .h-t { font-family: var(--font-display); font-size: 20px; fill: var(--color-ink); }
+  .h-s { font-family: var(--font-code); font-size: 11px; fill: var(--color-graphite); }
+  .vm { fill: var(--wash-peach); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .ghost { fill-opacity: 0.35; stroke-dasharray: 4 4; }
+  .disk { fill: var(--wash-sand); stroke: var(--wash-sand-ink); stroke-width: var(--stroke-hairline); }
+  .v { font-family: var(--font-code); font-size: 13px; fill: var(--color-ink); }
+  .s { font-family: var(--font-label); font-size: 11px; fill: var(--color-graphite); }
+  .run { font-family: var(--font-label); font-size: 11px; fill: var(--wash-sage-ink); }
+  .mv path { stroke: var(--color-line); stroke-width: 1.5; stroke-dasharray: 4 5; opacity: 0.35; }
+  .mv text { opacity: 0.35; }
+  .mv.on path { stroke: var(--color-accent); stroke-width: 2.5; stroke-dasharray: none; opacity: 1; }
+  .mv.on text { opacity: 1; fill: var(--color-ink); }
+  .m { font-family: var(--font-label); font-size: 12px; fill: var(--color-graphite); }
+  .ah { fill: var(--color-accent); }
+  .nn { fill: var(--wash-blue); stroke: var(--wash-blue-ink); stroke-width: var(--stroke-diagram); }
+  .iscsi { fill: none; stroke: var(--wash-blue-ink); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  /* Local-disk cases show the image; LUN cases show netnode's volume instead. */
+  [data-lun="true"] .disk-local, [data-lun="true"] .disk-local-dst { display: none; }
+  [data-lun="false"] .lun { display: none; }
+  [data-case="off-local"] .disk-local-dst, [data-case="live-local"] .disk-local-dst { display: inline; }
+  .detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .note { margin: 0; max-width: 72ch; line-height: var(--leading-text); }
+  .detail pre { margin: 0; overflow-x: auto; padding: var(--space-3) var(--space-4); background: var(--color-ink); color: var(--color-paper); border-radius: var(--radius-sm); font-family: var(--font-code); font-size: var(--text-xs); line-height: 1.6; }
+</style>

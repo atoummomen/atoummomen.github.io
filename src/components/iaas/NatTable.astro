@@ -1,0 +1,100 @@
+---
+/*
+  The router namespace's NAT state, from neutron-sim-reload.sh (the base SNAT) and
+  floating-ip/add-floating.sh / del-floating.sh (example values from add-floating.sh).
+  Add or remove the floating IP and watch the rules, the addresses on qg-tap and the
+  fate of traffic from the VM change. Shows why the per-VM SNAT is inserted at position 1.
+*/
+---
+<div class="nat" data-nat data-on="false">
+  <div class="ctl">
+    <button type="button" class="act" data-add>./add-floating.sh 192.168.0.223 192.168.96.21 qr-vnet qg-tap</button>
+    <button type="button" class="act ghost" data-del>./del-floating.sh 192.168.0.223 192.168.96.21 qr-vnet qg-tap</button>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h4 class="label">qg-tap addresses</h4>
+      <ul class="addrs">
+        <li><code>192.168.96.20/24</code><span>router's external address</span></li>
+        <li class="fip"><code>192.168.96.21/24</code><span>floating IP</span></li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h4 class="label">nat POSTROUTING <span class="hint">first match wins</span></h4>
+      <ol class="rules">
+        <li class="fip new"><span class="pos">1</span><code>-o qg-tap -s 192.168.0.223/32 -j SNAT --to-source 192.168.96.21</code></li>
+        <li><span class="pos" data-pos>1</span><code>-o qg-tap -j SNAT --to-source 192.168.96.20</code></li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h4 class="label">nat PREROUTING</h4>
+      <ol class="rules">
+        <li class="empty"><code>(no rules)</code></li>
+        <li class="fip new"><span class="pos">1</span><code>-i qg-tap -d 192.168.96.21/32 -j DNAT --to-destination 192.168.0.223</code></li>
+      </ol>
+    </section>
+  </div>
+
+  <div class="flows">
+    <div class="flow">
+      <p class="label">192.168.0.223 opens a connection outward</p>
+      <p class="res" data-out></p>
+    </div>
+    <div class="flow">
+      <p class="label">A client outside connects to 192.168.96.21</p>
+      <p class="res" data-in></p>
+    </div>
+  </div>
+  <p class="why">Why position 1: the router's general SNAT matches everything leaving qg-tap. Appended after it, the per-VM rule would never be reached, and connections the VM opens would leave as .20 instead of its floating IP.</p>
+</div>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-nat]')) {
+    const out = root.querySelector('[data-out]')!, inn = root.querySelector('[data-in]')!;
+    const pos = root.querySelector('[data-pos]')!;
+    const set = (on: boolean) => {
+      root.dataset.on = String(on);
+      pos.textContent = on ? '2' : '1';
+      out.textContent = on ? 'Leaves as 192.168.96.21: rule 1 matches its source first.' : 'Leaves as 192.168.96.20, like every other VM: only the general SNAT exists.';
+      inn.textContent = on ? 'DNAT rewrites the destination to 192.168.0.223 and the router forwards it to the red subnet.' : 'Nothing answers: 192.168.96.21 is not on qg-tap and no rule points it anywhere.';
+      (root.querySelector('[data-add]') as HTMLButtonElement).disabled = on;
+      (root.querySelector('[data-del]') as HTMLButtonElement).disabled = !on;
+    };
+    root.querySelector('[data-add]')!.addEventListener('click', () => set(true));
+    root.querySelector('[data-del]')!.addEventListener('click', () => set(false));
+    set(false);
+  }
+</script>
+
+<style>
+  .nat { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .ctl { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+  .act { font-family: var(--font-code); font-size: var(--text-xs); padding: var(--space-3) var(--space-4); border: var(--stroke-hairline) solid var(--color-accent); border-radius: var(--radius-sm); background: var(--color-accent); color: var(--color-on-accent); cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+  .act.ghost { background: transparent; color: var(--color-ink); border-color: var(--color-ink); }
+  .act:disabled { opacity: 0.35; cursor: not-allowed; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  @media (min-width: 64rem) { .grid { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.3fr) minmax(0, 1.3fr); } }
+  .card { padding: var(--space-4); background: var(--color-paper-deep); border-radius: var(--radius-sm); }
+  .card h4 { margin: 0 0 var(--space-3); font-weight: 500; color: var(--color-ink); }
+  .hint { color: var(--color-graphite); text-transform: none; letter-spacing: 0; margin-left: var(--space-2); }
+  .addrs, .rules { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+  .addrs li { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); background: var(--color-paper); border-left: 3px solid var(--wash-sand-ink); }
+  .addrs span { font-size: var(--text-xs); color: var(--color-graphite); }
+  .rules li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); gap: var(--space-2); align-items: start; padding: var(--space-2) var(--space-3); background: var(--color-paper); border-left: 3px solid var(--color-line); }
+  .rules li.empty { grid-template-columns: 1fr; color: var(--color-graphite); }
+  .pos { font-family: var(--font-code); font-size: var(--text-xs); color: var(--color-accent); }
+  code { font-family: var(--font-code); font-size: var(--text-xs); overflow-wrap: anywhere; }
+  .fip { display: none !important; }
+  [data-on="true"] .fip { display: grid !important; }
+  [data-on="true"] .new { border-left-color: var(--color-accent); background: var(--wash-sage); }
+  [data-on="true"] .empty { display: none; }
+  .flows { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  @media (min-width: 48rem) { .flows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .flow { border-top: 2px solid var(--wash-sage-ink); padding-top: var(--space-3); }
+  .flow .label { margin: 0 0 var(--space-2); color: var(--color-ink); }
+  .res { margin: 0; min-height: 3em; line-height: var(--leading-text); }
+  .why { margin: 0; max-width: 72ch; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+</style>
