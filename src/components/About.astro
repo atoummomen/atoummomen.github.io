@@ -1,0 +1,112 @@
+---
+/*
+  Home page About section. Built only from facts already confirmed on this site
+  (education, thesis, paper, the five projects and their stacks). Anything not yet
+  confirmed by the owner (earlier degrees, languages, location, work history,
+  certifications) is deliberately left out rather than guessed.
+*/
+const areas = [
+  { t: 'Networking', c: 'blue', d: 'Linux datacenter networking: the kernel datapath, overlays and virtual switching.',
+    ev: [['XDP/eBPF VLAN filter', '/projects/xdp-vlan-policy-filter'], ['Manual IaaS', '/projects/manual-iaas-infrastructure']] },
+  { t: 'Systems', c: 'sand', d: 'How containers and virtual machines are really made, from namespaces to block storage.',
+    ev: [['Container runtime', '/projects/kernel-level-container-runtime'], ['OverlayFS', '/projects/manual-overlayfs-union-filesystem']] },
+  { t: 'AI', c: 'peach', d: 'Agents that operate networks, and the tools and limits that keep them useful and safe.',
+    ev: [['Thesis', '#research'], ['NetDoctor-MCP', '/projects/netdoctor-mcp']] },
+  { t: 'Security and research', c: 'sage', d: 'Policy at the fast path, safe defaults, and evaluating what automation breaks.',
+    ev: [['Thesis', '#research'], ['Co-authored paper', '#research']] },
+];
+const toolbox = [
+  ['Linux networking', ['eBPF/XDP', 'Open vSwitch', 'OpenFlow', 'VXLAN', 'VLAN', 'network namespaces', 'Linux bridge', 'iptables / NAT', 'iproute2']],
+  ['Virtualization and containers', ['QEMU/KVM', 'libvirt', 'unshare', 'pivot_root', 'OverlayFS', 'LVM', 'iSCSI', 'Docker', 'Containerlab']],
+  ['Programming and automation', ['C', 'Python', 'Bash', 'MCP', 'pytest', 'bpftool', 'dnsmasq']],
+];
+---
+<section class="about" id="about" aria-labelledby="about-title">
+  <div class="wrap">
+    <header class="head">
+      <p class="label kicker">About</p>
+      <h2 id="about-title">About</h2>
+    </header>
+
+    <div class="intro-grid">
+      <p class="statement">
+        I learn systems by building them from their parts: a container runtime from namespaces,
+        an IaaS platform from Open vSwitch and VXLAN, a VLAN filter in XDP. Now I am asking whether
+        AI agents can manage networks safely when services share the resources they change.
+      </p>
+      <dl class="edu">
+        <div>
+          <dt class="label">Education</dt>
+          <dd>
+            <strong>MSc in ICT and Internet Engineering</strong>
+            <span>University of Rome Tor Vergata · Department of Electronic Engineering</span>
+            <span>Expected February 2027</span>
+          </dd>
+        </div>
+        <div>
+          <dt class="label">Thesis</dt>
+          <dd><a href="#research">Towards Trustworthy Agentic Network Management: Evaluating Safety under Shared-State Dependencies</a></dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="areas">
+      {areas.map((a) => (
+        <div class={`area a-${a.c}`}>
+          <h3>{a.t}</h3>
+          <p>{a.d}</p>
+          <ul>{a.ev.map(([label, href]) => <li><a href={href}>{label} <span aria-hidden="true">→</span></a></li>)}</ul>
+        </div>
+      ))}
+    </div>
+
+    <div class="tools">
+      <p class="label">Toolbox, as used in the projects above</p>
+      <div class="tool-groups">
+        {toolbox.map(([g, items]) => (
+          <div><h4>{g}</h4><ul class="tags">{(items as string[]).map((i) => <li>{i}</li>)}</ul></div>
+        ))}
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .about { padding-block: var(--space-9); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .head { display: grid; gap: var(--space-3); margin-bottom: var(--space-7); }
+  .kicker { margin: 0; color: var(--color-accent); }
+  h2 { font-size: var(--text-name); }
+
+  .intro-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); padding-bottom: var(--space-8); }
+  @media (min-width: 64rem) { .intro-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; } }
+  .statement { margin: 0; font-family: var(--font-display); font-size: var(--text-role); line-height: 1.45; max-width: 34ch; color: var(--color-ink); }
+  .edu { margin: 0; display: grid; gap: var(--space-5); }
+  .edu > div { border-top: var(--stroke-hairline) solid var(--color-ink); padding-top: var(--space-3); }
+  .edu dt { color: var(--color-graphite); }
+  .edu dd { margin: var(--space-2) 0 0; display: grid; gap: var(--space-1); }
+  .edu strong { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .edu span { font-size: var(--text-sm); color: var(--color-graphite); }
+  .edu a { font-family: var(--font-display); font-size: var(--text-md); color: var(--color-ink); text-decoration-color: var(--color-accent); text-underline-offset: 0.2em; }
+
+  .areas { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding-bottom: var(--space-8); }
+  @media (min-width: 48rem) { .areas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 72rem) { .areas { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .area { display: grid; gap: var(--space-3); align-content: start; padding-top: var(--space-4); border-top: 3px solid; }
+  .a-blue { border-color: var(--wash-blue-ink); }
+  .a-sand { border-color: var(--wash-sand-ink); }
+  .a-peach { border-color: var(--wash-peach-ink); }
+  .a-sage { border-color: var(--wash-sage-ink); }
+  .area h3 { font-size: var(--text-lg); }
+  .area p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+  .area ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+  .area a { font-family: var(--font-label); font-size: var(--text-sm); color: var(--color-ink); text-decoration: none; }
+  .area a:hover { color: var(--color-accent); }
+
+  .tools { padding-top: var(--space-6); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .tools > .label { margin: 0 0 var(--space-5); color: var(--color-graphite); }
+  .tool-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  @media (min-width: 56rem) { .tool-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .tool-groups h4 { margin: 0 0 var(--space-3); font-family: var(--font-display); font-weight: 400; font-size: var(--text-md); }
+  .tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+  .tags li { font-family: var(--font-label); font-size: var(--text-xs); padding: var(--space-1) var(--space-3); border: var(--stroke-hairline) solid var(--color-rule); border-radius: var(--radius-pill); color: var(--color-graphite); background: var(--color-paper); }
+</style>
