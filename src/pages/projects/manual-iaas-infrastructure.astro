@@ -1,0 +1,266 @@
+---
+/*
+  Project page: Manual IaaS Infrastructure, OpenStack-Style.
+  Every fact here comes from github.com/atoummomen/manual-iaas-cloud-infrastructure-openstack-style:
+  README.md, PROJECT_OVERVIEW.md, host-config/, libvirt/, scripts/, floating-ip/,
+  persistent-storage/ and vm-migration/. (Site copy avoids the repo's "cloud" wording.)
+*/
+import Base from '../../layouts/Base.astro';
+import OverlayTracer from '../../components/iaas/OverlayTracer.astro';
+
+const repo = 'https://github.com/atoummomen/manual-iaas-cloud-infrastructure-openstack-style';
+const stack = ['QEMU/KVM', 'libvirt', 'Open vSwitch', 'VXLAN', 'network namespaces', 'dnsmasq', 'iptables', 'LVM', 'iSCSI'];
+const facts = [
+  ['Nodes', '3 compute nodes and 1 network node'],
+  ['Tenants', 'red, blue and green networks'],
+  ['Overlay', 'Full-mesh VXLAN over 192.168.56.0/24'],
+  ['Storage', 'LVM volumes over iSCSI, from netnode'],
+];
+const tenants = [
+  { n: 'red', vlan: 50, vni: '100 · 0x64', net: '192.168.0.0/24', gw: '192.168.0.1', dhcp: 'qd-vnetred · .2' },
+  { n: 'blue', vlan: 60, vni: '200 · 0xC8', net: '192.168.1.0/24', gw: '192.168.1.1', dhcp: 'qd-vnetblue · .2' },
+  { n: 'green', vlan: 70, vni: '300 · 0x12C', net: '192.168.2.0/24', gw: '192.168.2.1', dhcp: 'qd-vnetgrn · .2' },
+];
+const migration = [
+  { mode: 'Offline', disk: 'Local image', moves: 'XML and disk image', cmd: 'scp tc1red.xml 192.168.56.102:~\nscp images/tc1red.img 192.168.56.102:~/images/\nvirsh define tc1red.xml && virsh start tc1red' },
+  { mode: 'Offline', disk: 'iSCSI LUN', moves: 'the VM definition; the disk stays on netnode', cmd: '' },
+  { mode: 'Live', disk: 'Local image', moves: 'running state and the whole disk', cmd: 'virsh migrate --live --copy-storage-all --persistent \\\n  --undefinesource --verbose tc1red qemu+ssh://192.168.56.102/system' },
+  { mode: 'Live', disk: 'iSCSI LUN', moves: 'running state only', cmd: 'virsh migrate --live --persistent --undefinesource \\\n  --verbose tc1red-lv qemu+ssh://192.168.56.102/system' },
+];
+const decisions = [
+  ['br-int and br-tun, joined by a patch port', 'Tenant tagging happens on br-int with local VLANs; translation to and from the tunnels happens on br-tun. The same split Neutron uses with Open vSwitch.'],
+  ['Explicit flows on br-tun', 'The table starts with a priority-0 drop. Outbound, a flow matches the tenant VLAN, sets the tunnel ID and strips the tag; inbound, it maps the VNI back to the VLAN.'],
+  ['Learned return paths', 'Each inbound flow uses learn() to install a rule (hard timeout 300 s) that sends traffic for the sender\'s MAC straight back through the tunnel it arrived on.'],
+  ['Full-mesh VXLAN with key=flow', 'Every node has a tunnel to every other node. One port per peer carries all three tenants; the flow, not the port, decides the VNI.'],
+  ['MTU 1450 inside the overlay', 'Namespace ports run at 1450 bytes, leaving room for the VXLAN encapsulation the frames gain on the underlay.'],
+  ['Neutron-style namespaces on netnode', 'One dnsmasq DHCP namespace per tenant, and one router namespace, qr-vnet, with a port in each tenant subnet and SNAT to 192.168.96.20 on the external VLAN 3.'],
+  ['Floating IPs as ordered NAT rules', 'A floating IP is an address on qg-tap plus a DNAT rule in and a per-VM SNAT rule out, inserted at the top of POSTROUTING because rule order matters.'],
+  ['Disks off the compute nodes', 'Persistent disks are LVM volumes in cinder-volumes on netnode, exported over iSCSI and attached as raw block devices. Compute nodes own no disk, so a live migration moves only state.'],
+];
+const ops = [
+  ['Overlay', 'Flow reload scripts per node (br-tun-reload) and the reference bridge build'],
+  ['Network services', 'neutron-sim-reload: DHCP namespaces, router ports, default route and SNAT'],
+  ['Floating IPs', 'add-floating.sh and del-floating.sh, run inside qr-vnet'],
+  ['Storage', 'Volume group, logical volume per VM, iSCSI target and initiator login'],
+  ['Migration', 'Offline and live migration, for local images and for iSCSI LUNs'],
+];
+---
+<Base title="Manual IaaS Infrastructure · Mo'men Atoum" description="An OpenStack-style IaaS environment rebuilt by hand: QEMU/KVM, Open vSwitch, VXLAN, network namespaces, iSCSI storage and VM migration.">
+  <article class="project">
+    <header class="wrap head">
+      <p class="label crumb"><a href="/">Projects</a> <span aria-hidden="true">/</span> 03</p>
+      <h1>Manual IaaS Infrastructure, OpenStack-Style</h1>
+      <p class="lede">
+        The building blocks of an OpenStack-style IaaS platform, rebuilt by hand on four Linux nodes:
+        QEMU/KVM compute, Open vSwitch and VXLAN overlays, a router in a network namespace,
+        iSCSI block storage and VM migration. No OpenStack services involved.
+      </p>
+      <div class="head-foot">
+        <dl class="facts">{facts.map(([k, v]) => <div><dt class="label">{k}</dt><dd>{v}</dd></div>)}</dl>
+        <a class="btn btn-primary" href={repo}>View repository on GitHub <span aria-hidden="true">↗</span></a>
+      </div>
+      <ul class="tags" aria-label="Stack">{stack.map((t) => <li>{t}</li>)}</ul>
+    </header>
+
+    <section class="wrap band" aria-labelledby="s-problem">
+      <div class="band-head"><span class="label num">01</span><h2 id="s-problem">Problem</h2></div>
+      <div class="band-body prose">
+        <p>
+          IaaS platforms are usually operated, not understood. This project reconstructs their core
+          mechanics instead of deploying them: compute virtualization, software-defined networking,
+          storage integration, and the split between control plane and data plane, each built and
+          documented as its own layer.
+        </p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-arch">
+      <div class="band-head"><span class="label num">02</span><h2 id="s-arch">Architecture: trace a frame</h2></div>
+      <div class="band-body">
+        <p class="prose intro">
+          Pick a scenario and step through it hop by hop. The header stack shows what the frame carries
+          at each point: a local VLAN tag on br-int, a VXLAN wrapper on the underlay, an address
+          rewritten by NAT in the router namespace.
+        </p>
+      </div>
+      <div class="band-wide">
+        <OverlayTracer />
+        <figure class="tenants">
+          <figcaption class="label">Tenant networks</figcaption>
+          <div class="table-x">
+            <table>
+              <thead><tr><th>tenant</th><th>VLAN on br-int</th><th>VNI on the wire</th><th>subnet</th><th>router port</th><th>DHCP</th></tr></thead>
+              <tbody>
+                {tenants.map((t) => (
+                  <tr><th scope="row"><span class={`dot d-${t.n}`}></span>{t.n}</th><td>{t.vlan}</td><td>{t.vni}</td><td>{t.net}</td><td>{t.gw}</td><td>{t.dhcp}</td></tr>
+                ))}
+                <tr><th scope="row"><span class="dot d-ext"></span>external</th><td>3</td><td>–</td><td>192.168.96.0/24</td><td>192.168.96.20</td><td>–</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-store">
+      <div class="band-head"><span class="label num">03</span><h2 id="s-store">Storage and migration</h2></div>
+      <div class="band-body">
+        <p class="prose intro">
+          A VM's disk is either a local image on its compute node or a remote LUN served by netnode.
+          That one choice decides what a migration has to move.
+        </p>
+      </div>
+      <div class="band-wide">
+        <figure class="chain">
+          <div class="scroll-x">
+            <svg viewBox="0 0 1000 170" role="img" aria-labelledby="chain-t">
+              <title id="chain-t">Persistent disk chain: on netnode, a disk in volume group cinder-volumes holds one logical volume per VM, exported as an iSCSI LUN from 192.168.56.100:3260. A compute node discovers and logs in, sees a block device under /dev/disk/by-path, and libvirt boots the VM from it as a raw block disk.</title>
+              <rect class="zone" x="10" y="10" width="560" height="150" rx="10" />
+              <text class="zone-t" x="28" y="36">netnode · 192.168.56.100</text>
+              <rect class="zone" x="610" y="10" width="380" height="150" rx="10" />
+              <text class="zone-t" x="628" y="36">compute node</text>
+              {[
+                [30, 'disk → VG', 'cinder-volumes'], [210, 'logical volume', 'one per VM'], [390, 'iSCSI target', 'tgtadm · LUN'],
+                [630, 'initiator', 'iscsiadm login'], [810, 'libvirt VM', "disk type='block'"],
+              ].map(([x, t, s], i) => (
+                <g>
+                  <rect class={`st ${i === 2 || i === 3 ? 'st-net' : ''}`} x={x as number} y="62" width="160" height="64" rx="6" />
+                  <text class="st-t" x={(x as number) + 80} y="90" text-anchor="middle">{t}</text>
+                  <text class="st-s" x={(x as number) + 80} y="110" text-anchor="middle">{s}</text>
+                  {i < 4 && <path class="arrow" d={`M${(x as number) + 160} 94H${(x as number) + 180 + (i === 2 ? 40 : 0)}`} />}
+                </g>
+              ))}
+              <text class="st-s" x="590" y="86" text-anchor="middle">:3260</text>
+            </svg>
+          </div>
+        </figure>
+        <div class="matrix">
+          {migration.map((m) => (
+            <div class={`cell ${m.disk === 'iSCSI LUN' ? 'cell-lun' : ''}`}>
+              <p class="label">{m.mode} · {m.disk}</p>
+              <p class="moves">Moves: <strong>{m.moves}</strong></p>
+              {m.cmd ? <pre><code>{m.cmd}</code></pre> : <p class="moves">No disk copy: the LUN is reachable from every compute node.</p>}
+            </div>
+          ))}
+        </div>
+        <p class="source">Commands from <a href={`${repo}/tree/main/vm-migration`}>vm-migration/</a>: tc1red (local image) and tc1red-lv (iSCSI LUN), compute1 to compute2.</p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-why">
+      <div class="band-head"><span class="label num">04</span><h2 id="s-why">Key decisions, and why</h2></div>
+      <ol class="band-body decisions">
+        {decisions.map(([t, why], i) => (
+          <li><span class="label d-n">{String(i + 1).padStart(2, '0')}</span><h3>{t}</h3><p>{why}</p></li>
+        ))}
+      </ol>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-ops">
+      <div class="band-head"><span class="label num">05</span><h2 id="s-ops">Operations, scripted and documented</h2></div>
+      <div class="band-body">
+        <dl class="ops">{ops.map(([k, v]) => <div><dt class="label">{k}</dt><dd>{v}</dd></div>)}</dl>
+        <p class="source">Each layer lives in its own directory of the repository, with its scripts and a README.</p>
+      </div>
+    </section>
+
+    <section class="repo-band">
+      <div class="wrap repo-inner">
+        <p class="label">Scripts, VM definitions, architecture diagrams and procedures</p>
+        <a class="repo-link" href={repo}>github.com/atoummomen/manual-iaas-cloud-infrastructure-openstack-style <span aria-hidden="true">↗</span></a>
+        <nav class="pager" aria-label="Projects">
+          <a href="/projects/kernel-level-container-runtime">← 02 · Kernel-Level Container Runtime</a>
+          <a href="/projects/netdoctor-mcp">04 · NetDoctor-MCP →</a>
+        </nav>
+      </div>
+    </section>
+  </article>
+</Base>
+
+<style>
+  .project { padding-bottom: var(--space-9); }
+  code { font-family: var(--font-code); font-size: 0.88em; }
+  .head { padding-block: var(--space-8) var(--space-7); display: grid; gap: var(--space-5); }
+  .crumb { margin: 0; color: var(--color-accent); }
+  .crumb a { color: inherit; text-decoration: none; }
+  .crumb a:hover { text-decoration: underline; }
+  h1 { font-size: var(--text-name); max-width: 20ch; }
+  .lede { margin: 0; max-width: 62ch; font-size: var(--text-lg); line-height: var(--leading-text); color: var(--color-graphite); }
+  .head-foot { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-5); padding-top: var(--space-5); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-4) var(--space-6); margin: 0; flex: 1 1 36rem; }
+  .facts dt { color: var(--color-graphite); }
+  .facts dd { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+  .btn { display: inline-flex; gap: var(--space-2); padding: var(--space-3) var(--space-5); border-radius: var(--radius-sm); font-family: var(--font-label); font-size: var(--text-sm); text-decoration: none; }
+  .btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
+  .btn-primary:hover { background: var(--color-ink); }
+  .tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+  .tags li { font-family: var(--font-label); font-size: var(--text-xs); padding: var(--space-1) var(--space-3); border: var(--stroke-hairline) solid var(--color-rule); border-radius: var(--radius-pill); color: var(--color-graphite); }
+
+  .band { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding-block: var(--space-8); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .band-head { display: flex; align-items: baseline; gap: var(--space-4); }
+  .num { color: var(--color-accent); }
+  h2 { font-size: var(--text-role); }
+  .band-wide { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
+  @media (min-width: 64rem) {
+    .band { grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); column-gap: var(--space-7); }
+    .band-head { flex-direction: column; gap: var(--space-2); }
+    .band-wide { grid-column: 1 / -1; }
+  }
+  .prose p, .prose { margin: 0; max-width: 64ch; line-height: var(--leading-text); }
+  .intro { color: var(--color-graphite); }
+
+  .tenants { margin: 0; }
+  .tenants figcaption { margin-bottom: var(--space-3); color: var(--color-ink); }
+  .table-x { overflow-x: auto; }
+  table { width: 100%; min-width: 40rem; border-collapse: collapse; font-size: var(--text-sm); }
+  th, td { padding: var(--space-2) var(--space-3); border-bottom: var(--stroke-hairline) solid var(--color-rule); text-align: left; font-family: var(--font-code); font-size: var(--text-xs); }
+  thead th { font-family: var(--font-label); font-weight: 400; color: var(--color-graphite); }
+  th[scope="row"] { font-family: var(--font-label); font-weight: 500; font-size: var(--text-sm); }
+  .dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; margin-right: var(--space-2); border: var(--stroke-hairline) solid var(--color-ink); vertical-align: -0.05rem; }
+  .d-red { background: var(--wash-peach); }
+  .d-blue { background: var(--wash-blue); }
+  .d-green { background: var(--wash-sage); }
+  .d-ext { background: var(--wash-sand); }
+
+  .chain { margin: 0; }
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  .chain svg { display: block; width: 100%; min-width: 44rem; height: auto; }
+  .zone { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .zone-t { font-family: var(--font-display); font-size: 17px; fill: var(--color-ink); }
+  .st { fill: var(--wash-sand); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .st-net { fill: var(--wash-blue); }
+  .st-t { font-family: var(--font-label); font-size: 14px; fill: var(--color-ink); }
+  .st-s { font-family: var(--font-code); font-size: 11px; fill: var(--color-graphite); }
+  .arrow { fill: none; stroke: var(--color-accent); stroke-width: 1.5; }
+
+  .matrix { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  @media (min-width: 48rem) { .matrix { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .cell { border-top: 2px solid var(--wash-sand-ink); padding-top: var(--space-3); display: grid; gap: var(--space-2); align-content: start; }
+  .cell-lun { border-top-color: var(--wash-blue-ink); }
+  .cell .label { margin: 0; color: var(--color-ink); }
+  .moves { margin: 0; font-size: var(--text-sm); color: var(--color-graphite); }
+  .moves strong { font-weight: 500; color: var(--color-ink); }
+  .cell pre { margin: 0; overflow-x: auto; padding: var(--space-3) var(--space-4); background: var(--color-ink); color: var(--color-paper); border-radius: var(--radius-sm); font-family: var(--font-code); font-size: var(--text-xs); line-height: 1.6; }
+  .source { margin: 0; font-size: var(--text-xs); color: var(--color-graphite); }
+
+  .decisions { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-6) var(--space-7); }
+  @media (min-width: 48rem) { .decisions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .decisions li { display: grid; gap: var(--space-2); align-content: start; }
+  .d-n { color: var(--color-accent); }
+  .decisions h3 { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .decisions p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+
+  .ops { margin: 0 0 var(--space-4); display: grid; gap: 0; }
+  .ops > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); padding: var(--space-3) 0; border-bottom: var(--stroke-hairline) solid var(--color-rule); }
+  @media (min-width: 48rem) { .ops > div { grid-template-columns: 12rem minmax(0, 1fr); } }
+  .ops dt { color: var(--color-accent); }
+  .ops dd { margin: 0; font-size: var(--text-sm); }
+
+  .repo-band { margin-top: var(--space-8); background: var(--color-paper-deep); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .repo-inner { padding-block: var(--space-8); display: grid; gap: var(--space-4); }
+  .repo-inner .label { margin: 0; color: var(--color-graphite); }
+  .repo-link { font-family: var(--font-display); font-size: var(--text-role); color: var(--color-ink); text-decoration: none; overflow-wrap: anywhere; }
+  .repo-link:hover { color: var(--color-accent); }
+  .pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); font-family: var(--font-label); font-size: var(--text-sm); }
+  .pager a { color: var(--color-graphite); }
+</style>
