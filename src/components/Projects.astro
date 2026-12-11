@@ -9,18 +9,21 @@ const projects = [
   { n: '01', kind: 'xdp', title: 'XDP/eBPF VLAN Policy Filter', href: '/projects/xdp-vlan-policy-filter', repo: 'https://github.com/atoummomen/xdp-vlan-policy-filter',
     summary: 'A VLAN pass or drop policy enforced with XDP before Linux bridge forwarding, and changed at runtime from user space through a BPF map, without reloading the program.',
     tags: ['XDP', 'eBPF', 'C', 'Containerlab'] },
-  { n: '02', kind: 'runtime', title: 'Kernel-Level Container Runtime', href: '/projects/kernel-level-container-runtime', repo: 'https://github.com/atoummomen/kernel-level-container-runtime-with-unshare',
-    summary: 'A minimal container runtime built straight from Linux primitives: five namespaces, pivot_root, a veth pair, a bridge and NAT. No Docker, no containerd.',
-    tags: ['unshare', 'namespaces', 'pivot_root', 'iptables'] },
-  { n: '03', kind: 'overlay', title: 'Manual OverlayFS Union Filesystem', href: '/projects/manual-overlayfs-union-filesystem', repo: 'https://github.com/atoummomen/manual-overlayFS-union-filesystem',
-    summary: 'Two isolated containers share one read-only base image through OverlayFS, and each writes only to its own layer.',
-    tags: ['OverlayFS', 'unshare', 'pivot_root'] },
-  { n: '04', kind: 'iaas', title: 'Manual IaaS Infrastructure, OpenStack-Style', href: '/projects/manual-iaas-infrastructure', repo: 'https://github.com/atoummomen/manual-iaas-cloud-infrastructure-openstack-style',
-    summary: 'An OpenStack-style IaaS environment rebuilt by hand on four nodes: Open vSwitch and a VXLAN mesh, Neutron-style namespaces, floating IPs, iSCSI storage and live migration.',
-    tags: ['Open vSwitch', 'VXLAN', 'QEMU/KVM', 'iSCSI'] },
-  { n: '05', kind: 'mcp', title: 'NetDoctor-MCP', href: '/projects/netdoctor-mcp', repo: 'https://github.com/atoummomen/netdoctor-mcp',
+  { n: '02', kind: 'mcp', title: 'NetDoctor-MCP', href: '/projects/netdoctor-mcp', repo: 'https://github.com/atoummomen/netdoctor-mcp',
     summary: 'Read-only Linux network diagnostics for AI assistants over MCP: reachability, DNS comparison and Wi-Fi health, with a privacy guard on public lookups.',
     tags: ['Python', 'MCP', 'dnspython'] },
+  { n: '03', kind: 'iaas', title: 'Manual IaaS Cloud Infrastructure', href: '/projects/manual-iaas-infrastructure', repo: 'https://github.com/atoummomen/manual-iaas-cloud-infrastructure-openstack-style',
+    summary: 'An OpenStack-style IaaS environment rebuilt by hand on four nodes: Open vSwitch and a VXLAN mesh, Neutron-style namespaces, floating IPs, iSCSI storage and live migration.',
+    tags: ['Open vSwitch', 'VXLAN', 'QEMU/KVM', 'iSCSI'] },
+  { n: '04', kind: 'runtime', title: 'Kernel-Level Container Runtime', href: '/projects/kernel-level-container-runtime', repo: 'https://github.com/atoummomen/kernel-level-container-runtime-with-unshare',
+    summary: 'A minimal container runtime built straight from Linux primitives: five namespaces, pivot_root, a veth pair, a bridge and NAT. No Docker, no containerd.',
+    tags: ['unshare', 'namespaces', 'pivot_root', 'iptables'] },
+  { n: '05', kind: 'overlay', title: 'Manual OverlayFS Union Filesystem', href: '/projects/manual-overlayfs-union-filesystem', repo: 'https://github.com/atoummomen/manual-overlayFS-union-filesystem',
+    summary: 'Two isolated containers share one read-only base image through OverlayFS, and each writes only to its own layer.',
+    tags: ['OverlayFS', 'unshare', 'pivot_root'] },
+  { n: '06', kind: 'micro', title: 'Containerized Microservices', href: '/projects/containerized-microservices', repo: 'https://github.com/atoummomen/manual-containerized-microservices-docker-workflow',
+    summary: 'Three Flask microservices built, networked and replicated by hand with Docker, without Compose or Kubernetes, to show what orchestration hides and what replication alone does not give you.',
+    tags: ['Docker', 'Flask', 'Docker networking'] },
 ];
 ---
 <section class="projects" id="projects" aria-labelledby="projects-title">
@@ -28,7 +31,7 @@ const projects = [
     <header class="head">
       <p class="label kicker">Selected work</p>
       <h2 id="projects-title">Projects</h2>
-      <p class="intro">Five hands-on builds, from the kernel datapath to the agents that inspect it. Each case study explains the design and links to the code.</p>
+      <p class="intro">Six hands-on builds, from the kernel datapath to the agents that inspect it. Each case study explains the design and links to the code.</p>
     </header>
 
     <ol class="list">
@@ -75,6 +78,15 @@ const projects = [
                 {[[50, 35, 'c1'], [190, 35, 'c2'], [190, 115, 'c3'], [50, 115, 'nn']].map(([x, y, t]) => (
                   <g><rect class={t === 'nn' ? 'node nn' : 'node'} x={(x as number) - 26} y={(y as number) - 16} width="52" height="32" rx="6" /><text class="t" x={x} y={(y as number) + 5} text-anchor="middle">{t}</text></g>
                 ))}
+              </>}
+              {p.kind === 'micro' && <>
+                <rect class="box b2" x="12" y="58" width="58" height="34" rx="6" />
+                <text class="s" x="41" y="79" text-anchor="middle">order</text>
+                <path class="w" d="M70 75 C 100 75, 100 36, 130 36 M70 75 C 100 75, 100 76, 130 76 M70 75 C 100 75, 100 118, 130 118" />
+                <rect class="inv" x="130" y="22" width="68" height="28" rx="5" /><text class="s" x="164" y="40" text-anchor="middle">inventory1</text>
+                <rect class="inv" x="130" y="62" width="68" height="28" rx="5" /><text class="s" x="164" y="80" text-anchor="middle">inventory2</text>
+                <rect class="srv" x="130" y="104" width="68" height="28" rx="5" /><text class="s" x="164" y="122" text-anchor="middle">notify</text>
+                <text class="t" x="220" y="62" text-anchor="middle">?</text>
               </>}
               {p.kind === 'mcp' && <>
                 <rect class="box b2" x="12" y="55" width="56" height="40" rx="6" />
@@ -155,4 +167,5 @@ const projects = [
   .node.nn { fill: var(--wash-sand); }
   .srv { fill: var(--wash-peach); stroke: var(--color-ink); stroke-width: 1.25; }
   .tool { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: 1.25; }
+  .inv { fill: var(--wash-sage); stroke: var(--color-ink); stroke-width: 1.25; }
 </style>

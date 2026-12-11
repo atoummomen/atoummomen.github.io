@@ -4,7 +4,7 @@
   Every fact here comes from github.com/atoummomen/manual-iaas-cloud-infrastructure-openstack-style:
   README.md, PROJECT_OVERVIEW.md, host-config/, libvirt/, scripts/ (bridge-init, br-tun-reload,
   neutron-sim-reload), floating-ip/, persistent-storage/ (lvm, iscsi, vm-integration) and
-  vm-migration/. Site copy avoids the repo's "cloud" wording. All diagrams are drawn for this page.
+  vm-migration/. Title as the owner names the project. All diagrams are drawn for this page.
 */
 import Base from '../../layouts/Base.astro';
 import Underlay from '../../components/iaas/Underlay.astro';
@@ -66,11 +66,11 @@ const order = [
   ['vm-migration', 'offline or live, local image or iSCSI LUN', 'on demand'],
 ];
 ---
-<Base title="Manual IaaS Infrastructure · Mo'men Atoum" description="An OpenStack-style IaaS environment rebuilt by hand on four Linux nodes: QEMU/KVM, Open vSwitch and VXLAN, Neutron-style namespaces, iSCSI storage and VM migration.">
+<Base title="Manual IaaS Cloud Infrastructure · Mo'men Atoum" description="An OpenStack-style IaaS environment rebuilt by hand on four Linux nodes: QEMU/KVM, Open vSwitch and VXLAN, Neutron-style namespaces, iSCSI storage and VM migration.">
   <article class="project">
     <header class="wrap head">
-      <p class="label crumb"><a href="/">Projects</a> <span aria-hidden="true">/</span> 04</p>
-      <h1>Manual IaaS Infrastructure, OpenStack-Style</h1>
+      <p class="label crumb"><a href="/">Projects</a> <span aria-hidden="true">/</span> 03</p>
+      <h1>Manual IaaS Cloud Infrastructure</h1>
       <p class="lede">
         The building blocks of an OpenStack-style IaaS platform, rebuilt by hand on four Linux nodes:
         QEMU/KVM compute, Open vSwitch bridges programmed with OpenFlow, a full VXLAN mesh,
@@ -217,8 +217,8 @@ const order = [
         <p class="label">Scripts, VM definitions, flows, storage and migration procedures</p>
         <a class="repo-link" href={repo}>github.com/atoummomen/manual-iaas-cloud-infrastructure-openstack-style <span aria-hidden="true">↗</span></a>
         <nav class="pager" aria-label="Projects">
-          <a href="/projects/manual-overlayfs-union-filesystem">← 03 · Manual OverlayFS Union Filesystem</a>
-          <a href="/projects/netdoctor-mcp">05 · NetDoctor-MCP →</a>
+          <a href="/projects/netdoctor-mcp">← 02 · NetDoctor-MCP</a>
+          <a href="/projects/kernel-level-container-runtime">04 · Kernel-Level Container Runtime →</a>
         </nav>
       </div>
     </section>

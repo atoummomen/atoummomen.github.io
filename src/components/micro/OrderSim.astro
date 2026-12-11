@@ -1,0 +1,197 @@
+---
+/*
+  Order simulator, built on the repo's own logic (services/*.py, scripts/run-*.sh):
+    order (:8080)  POST /order → POST inventory:5000/reserve → if 200, POST notification:6000/notify
+    inventory      stock = 3 per instance; /reserve decrements or answers 400 out_of_stock; /reset → 3
+  Core mode runs one inventory container. Replicated mode runs inventory1 and inventory2
+  behind --network-alias inventory; Docker DNS returns both, and which one serves a request
+  is not deterministic, so the simulation picks at random. It is an illustration, not a run.
+*/
+---
+<div class="sim" data-sim data-mode="core">
+  <div class="ctl">
+    <div class="seg" role="group" aria-label="Deployment">
+      <button type="button" data-mode-btn="core" aria-pressed="true">Core stack</button>
+      <button type="button" data-mode-btn="replicated" aria-pressed="false">Replicated inventory</button>
+    </div>
+    <button type="button" class="go" data-order>curl -X POST localhost:8080/order</button>
+    <button type="button" class="ghost" data-reset>POST /reset</button>
+  </div>
+  <p class="cmd"><code data-script>./scripts/run-core-stack.sh</code></p>
+
+  <div class="scroll-x">
+    <svg viewBox="0 0 1000 360" role="img" aria-labelledby="ms-t">
+      <title id="ms-t">A client sends POST /order to the order container on port 8080. Inside the Docker network order-net, order calls inventory on port 5000 by name, resolved by Docker's DNS, and then notification on port 6000. In replicated mode two containers, inventory1 and inventory2, answer to the same name.</title>
+      <defs><marker id="ms-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
+
+      <g class="n" data-id="client"><rect x="16" y="140" width="130" height="70" rx="8" /><text class="t" x="81" y="170" text-anchor="middle">client</text><text class="s" x="81" y="190" text-anchor="middle">curl on the host</text></g>
+      <path class="e" data-id="e-client" d="M146 175H226" marker-end="url(#ms-a)" />
+      <text class="p" x="186" y="166" text-anchor="middle">:8080</text>
+
+      <rect class="net" x="200" y="20" width="784" height="320" rx="14" />
+      <text class="net-t" x="222" y="46">order-net</text>
+      <text class="s" x="330" y="46">user-defined bridge · DNS by container name</text>
+
+      <g class="n svc order" data-id="order"><rect x="232" y="130" width="170" height="90" rx="10" /><text class="t" x="317" y="164" text-anchor="middle">order</text><text class="s" x="317" y="184" text-anchor="middle">Flask · :8080</text><text class="s" x="317" y="202" text-anchor="middle">coordinates the flow</text></g>
+
+      <path class="e" data-id="e-inv" d="M402 160 C 470 160, 470 110, 540 110" marker-end="url(#ms-a)" />
+      <text class="p" x="410" y="150">1 · /reserve</text>
+      <g class="dns"><rect x="590" y="24" width="150" height="28" rx="14" /><text class="s" x="665" y="43" text-anchor="middle" data-dns>inventory → 1 IP</text></g>
+
+      <g class="core-only">
+        <g class="n svc inv" data-id="inventory"><rect x="540" y="70" width="190" height="84" rx="10" /><text class="t" x="635" y="100" text-anchor="middle">inventory</text><text class="s" x="635" y="120" text-anchor="middle">:5000 · published</text><text class="st" x="635" y="142" text-anchor="middle" data-stock="inventory">stock 3</text></g>
+      </g>
+      <g class="rep-only">
+        <g class="n svc inv" data-id="inventory1"><rect x="540" y="58" width="190" height="64" rx="10" /><text class="t2" x="635" y="84" text-anchor="middle">inventory1</text><text class="st" x="635" y="106" text-anchor="middle" data-stock="inventory1">stock 3</text></g>
+        <g class="n svc inv" data-id="inventory2"><rect x="540" y="132" width="190" height="64" rx="10" /><text class="t2" x="635" y="158" text-anchor="middle">inventory2</text><text class="st" x="635" y="180" text-anchor="middle" data-stock="inventory2">stock 3</text></g>
+        <text class="s" x="548" y="214">alias: inventory</text>
+      </g>
+
+      <path class="e" data-id="e-not" d="M402 196 C 480 196, 480 262, 540 262" marker-end="url(#ms-a)" />
+      <text class="p" x="410" y="226">2 · /notify</text>
+      <g class="n svc not" data-id="notification"><rect x="540" y="226" width="190" height="72" rx="10" /><text class="t" x="635" y="256" text-anchor="middle">notification</text><text class="s" x="635" y="278" text-anchor="middle">:6000 · logs the event</text></g>
+
+      <g class="hub"><rect x="766" y="70" width="206" height="228" rx="10" /><text class="s" x="869" y="96" text-anchor="middle">images from Docker Hub</text>
+        {['order-img:1.0', 'inventory-img:1.0', 'notification-img:1.0'].map((t, i) => <text class="c" x="869" y={130 + i * 40} text-anchor="middle">atoummomen/{t}</text>)}
+        <text class="s" x="869" y="272" text-anchor="middle">python:3.8-slim + Flask</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="out">
+    <div>
+      <p class="label">Response</p>
+      <pre><code data-resp>—</code></pre>
+      <p class="why" data-why aria-live="polite">Send an order to see the flow.</p>
+    </div>
+    <div>
+      <p class="label">Tally</p>
+      <dl class="tally">
+        <div><dt>confirmed</dt><dd data-ok>0</dd></div>
+        <div><dt>failed</dt><dd data-fail>0</dd></div>
+      </dl>
+      <ol class="log" data-log aria-label="Recent requests"></ol>
+    </div>
+  </div>
+  <p class="foot">Simulation of the code's logic. In replicated mode the serving instance is picked at random, standing in for Docker DNS behaviour that the project documents as not deterministic.</p>
+</div>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-sim]')) {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const $ = (s: string) => root.querySelector<HTMLElement>(s)!;
+    let mode: 'core' | 'replicated' = 'core';
+    let stock: Record<string, number> = {};
+    let ok = 0, fail = 0, busy = false;
+    const instances = () => (mode === 'core' ? ['inventory'] : ['inventory1', 'inventory2']);
+    const reset = (clearTally: boolean) => {
+      stock = Object.fromEntries(instances().map((i) => [i, 3]));
+      if (clearTally) { ok = 0; fail = 0; $('[data-log]').replaceChildren(); $('[data-resp]').textContent = '—'; }
+      paint();
+    };
+    const paint = () => {
+      root.dataset.mode = mode;
+      root.querySelectorAll<HTMLButtonElement>('[data-mode-btn]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.modeBtn === mode)));
+      $('[data-script]').textContent = mode === 'core' ? './scripts/run-core-stack.sh' : './scripts/run-replicated-inventory.sh';
+      $('[data-dns]').textContent = mode === 'core' ? 'inventory → 1 IP' : 'inventory → 2 IPs';
+      Object.entries(stock).forEach(([k, v]) => { const el = root.querySelector(`[data-stock="${k}"]`); if (el) el.textContent = `stock ${v}`; });
+      $('[data-ok]').textContent = String(ok);
+      $('[data-fail]').textContent = String(fail);
+    };
+    const light = async (ids: string[]) => {
+      root.querySelectorAll<SVGElement>('[data-id]').forEach((el) => el.classList.toggle('on', ids.includes(el.dataset.id!)));
+      if (!reduce) await new Promise((r) => setTimeout(r, 420));
+    };
+    const log = (text: string, good: boolean) => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      li.className = good ? 'ok' : 'bad';
+      const list = $('[data-log]');
+      list.prepend(li);
+      while (list.children.length > 6) list.lastElementChild!.remove();
+    };
+
+    const order = async () => {
+      if (busy) return;
+      busy = true;
+      const inst = instances()[Math.floor(Math.random() * instances().length)];
+      await light(['client', 'e-client', 'order']);
+      await light(['order', 'e-inv', inst]);
+      if (stock[inst] > 0) {
+        stock[inst]--;
+        paint();
+        await light(['order', 'e-not', 'notification']);
+        ok++;
+        $('[data-resp]').textContent = '200  {"order": "confirmed"}';
+        $('[data-why]').textContent = `${inst} reserved one item (stock now ${stock[inst]}); notification logged "Order confirmed".`;
+        log(`${inst}: reserved · confirmed`, true);
+      } else {
+        fail++;
+        $('[data-resp]').textContent = '400  {"order": "failed", "reason": "out_of_stock"}';
+        $('[data-why]').textContent = `${inst} answered out_of_stock, so order stopped before calling notification.`;
+        log(`${inst}: out_of_stock · failed`, false);
+      }
+      if (mode === 'replicated' && ok > 3) {
+        $('[data-why]').textContent += ` ${ok} orders confirmed, although each replica only ever had 3 in stock: every instance keeps its own state.`;
+      }
+      paint();
+      await light([]);
+      busy = false;
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-mode-btn]').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.modeBtn as typeof mode; reset(true); }));
+    $('[data-order]').addEventListener('click', order);
+    $('[data-reset]').addEventListener('click', () => { reset(false); $('[data-why]').textContent = 'Each inventory instance is back to stock 3 (POST /reset).'; });
+    reset(true);
+  }
+</script>
+
+<style>
+  .sim { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .ctl { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .seg { display: inline-flex; border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); overflow: hidden; }
+  .seg button { font-family: var(--font-label); font-size: var(--text-sm); padding: var(--space-2) var(--space-4); border: 0; background: transparent; color: var(--color-ink); cursor: pointer; }
+  .seg button + button { border-left: var(--stroke-hairline) solid var(--color-ink); }
+  .seg button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }
+  .go { font-family: var(--font-code); font-size: var(--text-xs); padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-sm); background: var(--color-accent); color: var(--color-on-accent); cursor: pointer; }
+  .go:hover { background: var(--color-ink); }
+  .ghost { font-family: var(--font-code); font-size: var(--text-xs); padding: var(--space-3) var(--space-4); border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); background: transparent; color: var(--color-ink); cursor: pointer; }
+  .cmd { margin: 0; font-size: var(--text-xs); color: var(--color-graphite); }
+  .cmd code { font-family: var(--font-code); }
+
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  svg { display: block; width: 100%; min-width: 48rem; height: auto; }
+  .net { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); stroke-dasharray: 7 5; }
+  .net-t { font-family: var(--font-code); font-size: 15px; fill: var(--color-ink); }
+  .n rect { fill: var(--color-paper-deep); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); transition: stroke var(--duration-fast), stroke-width var(--duration-fast); }
+  .order rect { fill: var(--wash-blue); }
+  .inv rect { fill: var(--wash-sage); }
+  .not rect { fill: var(--wash-peach); }
+  .t { font-family: var(--font-display); font-size: 19px; fill: var(--color-ink); }
+  .t2 { font-family: var(--font-display); font-size: 16px; fill: var(--color-ink); }
+  .s { font-family: var(--font-label); font-size: 11.5px; fill: var(--color-graphite); }
+  .c { font-family: var(--font-code); font-size: 11.5px; fill: var(--color-ink); }
+  .st { font-family: var(--font-code); font-size: 12.5px; fill: var(--color-accent); }
+  .p { font-family: var(--font-code); font-size: 11.5px; fill: var(--color-ink); }
+  .e { fill: none; stroke: var(--color-line); stroke-width: 1.5; transition: stroke var(--duration-fast); }
+  .ah { fill: var(--color-line); }
+  .dns rect { fill: var(--color-paper); stroke: var(--color-line); stroke-width: var(--stroke-hairline); stroke-dasharray: 3 3; }
+  .hub rect { fill: var(--color-paper-deep); stroke: var(--color-line); stroke-width: var(--stroke-hairline); }
+  .on rect { stroke: var(--color-accent); stroke-width: 2.5; }
+  path.on { stroke: var(--color-accent); stroke-width: 2.5; }
+  [data-mode="core"] .rep-only, [data-mode="replicated"] .core-only { display: none; }
+
+  .out { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  @media (min-width: 56rem) { .out { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }
+  .out .label { margin: 0 0 var(--space-2); color: var(--color-accent); }
+  .out pre { margin: 0; padding: var(--space-3) var(--space-4); background: var(--color-ink); color: var(--color-paper); border-radius: var(--radius-sm); font-family: var(--font-code); font-size: var(--text-xs); overflow-x: auto; }
+  .why { margin: var(--space-3) 0 0; min-height: 3.2em; line-height: var(--leading-text); }
+  .tally { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+  .tally div { padding: var(--space-3); background: var(--color-paper-deep); border-radius: var(--radius-sm); }
+  .tally dt { font-family: var(--font-label); font-size: var(--text-xs); color: var(--color-graphite); }
+  .tally dd { margin: 0; font-family: var(--font-display); font-size: var(--text-role); }
+  .log { margin: var(--space-3) 0 0; padding: 0; list-style: none; display: grid; gap: 2px; font-family: var(--font-code); font-size: var(--text-xs); }
+  .log :global(li) { padding: var(--space-1) var(--space-2); border-left: 3px solid var(--wash-sage-ink); background: var(--color-paper); }
+  .log :global(li.bad) { border-left-color: var(--color-accent); }
+  .foot { margin: 0; font-size: var(--text-xs); color: var(--color-graphite); }
+</style>

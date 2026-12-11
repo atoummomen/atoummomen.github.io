@@ -1,0 +1,256 @@
+---
+/*
+  Project page: Containerized Microservices.
+  Facts from github.com/atoummomen/manual-containerized-microservices-docker-workflow:
+  README.md, services/*.py and Dockerfiles, scripts/*.sh, docs/*.md and the screenshots
+  (the two terminal outputs in section 06 are transcribed from them).
+*/
+import Base from '../../layouts/Base.astro';
+import OrderSim from '../../components/micro/OrderSim.astro';
+
+const repo = 'https://github.com/atoummomen/manual-containerized-microservices-docker-workflow';
+const stack = ['Docker', 'Docker networking', 'Docker Hub', 'Python', 'Flask', 'Bash'];
+const facts = [
+  ['Services', 'order, inventory, notification'],
+  ['Network', 'order-net, names resolved by Docker DNS'],
+  ['Images', 'Three on Docker Hub, tagged 1.0'],
+  ['Orchestration', 'None, on purpose'],
+];
+const layers = [
+  ['Docker CLI', 'docker build · docker run · docker network create'],
+  ['Docker Engine', 'builds images, manages containers, networks and ports'],
+  ['containerd', 'container lifecycle manager'],
+  ['runc', 'the OCI runtime that actually creates the process'],
+  ['Linux kernel', 'namespaces and cgroups enforce isolation and limits'],
+];
+const decisions = [
+  ['One container per service', 'Each Flask service has its own Dockerfile and image, built from python:3.8-slim, so it can be rebuilt, replaced or replicated on its own.'],
+  ['Names, not addresses', 'The order service calls http://inventory:5000 and http://notification:6000. Docker\'s embedded DNS resolves the names, so no container needs to know another\'s IP.'],
+  ['A user-defined network', 'All containers join order-net, where they resolve each other by name. order is the entry point on port 8080; in the core stack inventory and notification are also published (5000, 6000) for testing, while the replicated inventories stay reachable only inside the network.'],
+  ['Versioned images on Docker Hub', 'Images are tagged atoummomen/<service>-img:1.0 and pushed, so the same stack can be pulled and run anywhere Docker runs.'],
+  ['Replication through an alias', 'inventory1 and inventory2 both join with --network-alias inventory, so the order service needs no change to reach either of them.'],
+  ['The whole lifecycle as scripts', 'build-images, run-core-stack, run-replicated-inventory, test-endpoints and cleanup make every step repeatable and visible.'],
+];
+const limits = ['No real load balancing', 'No shared state between replicas', 'No automatic scaling', 'No health checks or failover'];
+---
+<Base title="Containerized Microservices · Mo'men Atoum" description="Three Flask microservices built, networked and replicated by hand with Docker, without Compose or Kubernetes, to expose what orchestration hides.">
+  <article class="project">
+    <header class="wrap head">
+      <p class="label crumb"><a href="/">Projects</a> <span aria-hidden="true">/</span> 06</p>
+      <h1>Containerized Microservices</h1>
+      <p class="lede">
+        Three Flask microservices, an order flow across them and a replicated backend, all built,
+        connected and tested by hand with Docker. No Compose and no Kubernetes: the point is to see
+        exactly what those tools would otherwise do for you, and what goes wrong without them.
+      </p>
+      <div class="head-foot">
+        <dl class="facts">{facts.map(([k, v]) => <div><dt class="label">{k}</dt><dd>{v}</dd></div>)}</dl>
+        <a class="btn btn-primary" href={repo}>View repository on GitHub <span aria-hidden="true">↗</span></a>
+      </div>
+      <ul class="tags" aria-label="Stack">{stack.map((t) => <li>{t}</li>)}</ul>
+    </header>
+
+    <section class="wrap band" aria-labelledby="s-problem">
+      <div class="band-head"><span class="label num">01</span><h2 id="s-problem">Problem</h2></div>
+      <div class="band-body prose">
+        <p>
+          Orchestrators make distributed systems look simple. This project deploys, connects and tests
+          every container manually, to expose the full container lifecycle, how services find each
+          other, and what replication does and does not give you on its own.
+        </p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-flow">
+      <div class="band-head"><span class="label num">02</span><h2 id="s-flow">Architecture: place an order</h2></div>
+      <div class="band-body prose intro">
+        <p>Client, order, inventory, notification. Send orders through the core stack, then switch to the replicated inventory and keep ordering past the stock of three.</p>
+      </div>
+      <div class="band-wide"><OrderSim /></div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-rep">
+      <div class="band-head"><span class="label num">03</span><h2 id="s-rep">Replicas are not load balancing</h2></div>
+      <div class="band-body">
+        <div class="rep">
+          <figure class="fig">
+            <div class="scroll-x">
+              <svg viewBox="0 0 760 250" role="img" aria-labelledby="rep-t">
+                <title id="rep-t">The order service asks Docker DNS for the name inventory and may receive the addresses of both inventory1 and inventory2. Which one it uses depends on resolution and on the HTTP client reusing connections; nothing schedules the requests.</title>
+                <defs><marker id="rp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
+                <rect class="b ord" x="20" y="90" width="140" height="70" rx="8" /><text class="t" x="90" y="122" text-anchor="middle">order</text><text class="s" x="90" y="142" text-anchor="middle">requests client</text>
+                <path class="e" d="M160 125H250" marker-end="url(#rp-a)" />
+                <text class="s" x="205" y="115" text-anchor="middle">"inventory"?</text>
+                <rect class="b dns" x="250" y="80" width="170" height="90" rx="8" /><text class="t" x="335" y="112" text-anchor="middle">Docker DNS</text><text class="c" x="335" y="134" text-anchor="middle">inventory →</text><text class="c" x="335" y="152" text-anchor="middle">[IP 1, IP 2]</text>
+                <path class="e dash" d="M420 110 C 470 110, 480 60, 540 60" marker-end="url(#rp-a)" />
+                <path class="e dash" d="M420 140 C 470 140, 480 190, 540 190" marker-end="url(#rp-a)" />
+                <rect class="b inv" x="540" y="30" width="200" height="60" rx="8" /><text class="t2" x="640" y="56" text-anchor="middle">inventory1</text><text class="s" x="640" y="76" text-anchor="middle">own stock · own state</text>
+                <rect class="b inv" x="540" y="160" width="200" height="60" rx="8" /><text class="t2" x="640" y="186" text-anchor="middle">inventory2</text><text class="s" x="640" y="206" text-anchor="middle">own stock · own state</text>
+                <text class="q" x="470" y="128" text-anchor="middle">?</text>
+              </svg>
+            </div>
+          </figure>
+          <ul class="points">
+            <li><strong>Docker DNS may return several addresses</strong> for the alias, which looks like round-robin resolution.</li>
+            <li><strong>Distribution is not deterministic.</strong> Some requests reach inventory1, some inventory2, and sometimes all reach one.</li>
+            <li><strong>The client has a say.</strong> The requests library may reuse connections, and DNS may be resolved only once.</li>
+            <li><strong>State is per instance.</strong> Each replica keeps its own stock, so replicas of a stateful service disagree.</li>
+          </ul>
+        </div>
+        <p class="maxim">Multiple replicas ≠ guaranteed load balancing.</p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-layers">
+      <div class="band-head"><span class="label num">04</span><h2 id="s-layers">What docker run sets in motion</h2></div>
+      <div class="band-body">
+        <ol class="stack-l">
+          {layers.map(([t, d], i) => <li class={`l-${i}`}><strong>{t}</strong><span>{d}</span></li>)}
+        </ol>
+        <p class="tie">
+          This project works at the top of the stack. The <a href="/projects/kernel-level-container-runtime">Kernel-Level Container Runtime</a>
+          rebuilds the bottom of it by hand, with unshare and pivot_root instead of runc.
+        </p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-why">
+      <div class="band-head"><span class="label num">05</span><h2 id="s-why">Key decisions, and the limits they expose</h2></div>
+      <div class="band-body">
+        <ol class="decisions">
+          {decisions.map(([t, why], i) => <li><span class="label d-n">{String(i + 1).padStart(2, '0')}</span><h3>{t}</h3><p>{why}</p></li>)}
+        </ol>
+        <div class="limits">
+          <p class="label">Left out on purpose</p>
+          <ul>{limits.map((l) => <li>{l}</li>)}</ul>
+          <p>Each gap is something an orchestrator such as Kubernetes provides. Leaving them out makes the reason for one concrete.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-proof">
+      <div class="band-head"><span class="label num">06</span><h2 id="s-proof">Proof</h2></div>
+      <div class="band-body">
+        <p class="prose intro">Transcribed from the repository's screenshots.</p>
+        <div class="term">
+          <p><span class="pr">$</span> curl -X POST http://localhost:8080/order</p>
+          <p><span class="hit">&#123;"order":"confirmed"&#125;</span></p>
+        </div>
+        <div class="rep-proof">
+          {[['inventory1', '172.18.0.5', 2], ['inventory2', '172.18.0.6', 3]].map(([n, ip, c]) => (
+            <div><p class="label">{n} · {ip}</p><p class="big">{c}</p><p class="small">POST /reserve requests from order (172.18.0.4)</p></div>
+          ))}
+        </div>
+        <p class="note">With both replicas running, the inventory logs show the reservations split unevenly between them: replication without a load balancer, as documented.</p>
+      </div>
+    </section>
+
+    <section class="repo-band">
+      <div class="wrap repo-inner">
+        <p class="label">Services, Dockerfiles, scripts, docs and screenshots</p>
+        <a class="repo-link" href={repo}>github.com/atoummomen/manual-containerized-microservices-docker-workflow <span aria-hidden="true">↗</span></a>
+        <nav class="pager" aria-label="Projects">
+          <a href="/projects/manual-overlayfs-union-filesystem">← 05 · Manual OverlayFS Union Filesystem</a>
+          <a href="/">Back to home</a>
+        </nav>
+      </div>
+    </section>
+  </article>
+</Base>
+
+<style>
+  .project { padding-bottom: var(--space-9); }
+  code { font-family: var(--font-code); font-size: 0.88em; }
+  .head { padding-block: var(--space-8) var(--space-7); display: grid; gap: var(--space-5); }
+  .crumb { margin: 0; color: var(--color-accent); }
+  .crumb a { color: inherit; text-decoration: none; }
+  .crumb a:hover { text-decoration: underline; }
+  h1 { font-size: var(--text-name); max-width: 18ch; }
+  .lede { margin: 0; max-width: 62ch; font-size: var(--text-lg); line-height: var(--leading-text); color: var(--color-graphite); }
+  .head-foot { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-5); padding-top: var(--space-5); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-4) var(--space-6); margin: 0; flex: 1 1 36rem; }
+  .facts dt { color: var(--color-graphite); }
+  .facts dd { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+  .btn { display: inline-flex; gap: var(--space-2); padding: var(--space-3) var(--space-5); border-radius: var(--radius-sm); font-family: var(--font-label); font-size: var(--text-sm); text-decoration: none; }
+  .btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
+  .btn-primary:hover { background: var(--color-ink); }
+  .tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+  .tags li { font-family: var(--font-label); font-size: var(--text-xs); padding: var(--space-1) var(--space-3); border: var(--stroke-hairline) solid var(--color-rule); border-radius: var(--radius-pill); color: var(--color-graphite); }
+
+  .band { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding-block: var(--space-8); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .band-head { display: flex; align-items: baseline; gap: var(--space-4); }
+  .num { color: var(--color-accent); }
+  h2 { font-size: var(--text-role); }
+  .band-body { min-width: 0; }
+  .band-wide { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
+  @media (min-width: 64rem) {
+    .band { grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); column-gap: var(--space-7); }
+    .band-head { flex-direction: column; gap: var(--space-2); }
+    .band-wide { grid-column: 1 / -1; }
+  }
+  .prose p, .prose { margin: 0; max-width: 64ch; line-height: var(--leading-text); }
+  .intro { color: var(--color-graphite); }
+
+  .rep { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .fig { margin: 0; }
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  svg { display: block; width: 100%; min-width: 36rem; height: auto; }
+  .b { stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .ord { fill: var(--wash-blue); }
+  .dns { fill: var(--color-paper); stroke-dasharray: 4 3; }
+  .inv { fill: var(--wash-sage); }
+  .t { font-family: var(--font-display); font-size: 18px; fill: var(--color-ink); }
+  .t2 { font-family: var(--font-display); font-size: 16px; fill: var(--color-ink); }
+  .s { font-family: var(--font-label); font-size: 11.5px; fill: var(--color-graphite); }
+  .c { font-family: var(--font-code); font-size: 12px; fill: var(--color-ink); }
+  .q { font-family: var(--font-display); font-size: 28px; fill: var(--color-accent); }
+  .e { fill: none; stroke: var(--color-ink); stroke-width: 1.5; }
+  .dash { stroke: var(--color-accent); stroke-dasharray: 5 4; }
+  .ah { fill: var(--color-ink); }
+  .points { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); }
+  @media (min-width: 56rem) { .points { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .points li { padding-left: var(--space-4); border-left: 3px solid var(--wash-sage-ink); line-height: var(--leading-text); color: var(--color-graphite); font-size: var(--text-sm); }
+  .points strong { color: var(--color-ink); font-weight: 500; }
+  .maxim { margin: var(--space-6) 0 0; font-family: var(--font-display); font-size: var(--text-role); color: var(--color-accent); }
+
+  .stack-l { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; max-width: 46rem; }
+  .stack-l li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--space-3) var(--space-4); border-left: 4px solid var(--color-ink); }
+  @media (min-width: 48rem) { .stack-l li { grid-template-columns: 11rem minmax(0, 1fr); align-items: baseline; } }
+  .stack-l strong { font-family: var(--font-code); font-weight: 400; font-size: var(--text-sm); }
+  .stack-l span { font-size: var(--text-sm); color: var(--color-graphite); }
+  .l-0 { background: var(--wash-blue); } .l-1 { background: color-mix(in srgb, var(--wash-blue) 60%, var(--wash-sage)); }
+  .l-2 { background: var(--wash-sage); } .l-3 { background: color-mix(in srgb, var(--wash-sage) 50%, var(--wash-sand)); } .l-4 { background: var(--wash-sand); }
+  .tie { margin: var(--space-5) 0 0; max-width: 64ch; line-height: var(--leading-text); color: var(--color-graphite); }
+  .tie a { color: var(--color-ink); text-decoration-color: var(--color-accent); }
+
+  .decisions { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-6) var(--space-7); }
+  @media (min-width: 48rem) { .decisions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .decisions li { display: grid; gap: var(--space-2); align-content: start; }
+  .d-n { color: var(--color-accent); }
+  .decisions h3 { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .decisions p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+  .limits { margin-top: var(--space-7); padding: var(--space-5); background: var(--color-paper-deep); border-radius: var(--radius-sm); display: grid; gap: var(--space-3); }
+  .limits .label { margin: 0; color: var(--color-accent); }
+  .limits ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .limits li { font-family: var(--font-label); font-size: var(--text-sm); padding: var(--space-1) var(--space-3); border: var(--stroke-hairline) solid var(--color-accent); border-radius: var(--radius-pill); background: var(--color-paper); }
+  .limits > p:last-child { margin: 0; font-size: var(--text-sm); color: var(--color-graphite); }
+
+  .term { margin: var(--space-4) 0 0; padding: var(--space-4) var(--space-5); background: var(--color-ink); border-radius: var(--radius-sm); overflow-x: auto; }
+  .term p { margin: 0; font-family: var(--font-code); font-size: var(--text-xs); line-height: 1.9; color: var(--color-paper); white-space: pre; }
+  .pr { color: var(--wash-sage); margin-right: var(--space-2); }
+  .hit { color: var(--wash-peach); }
+  .rep-proof { margin-top: var(--space-5); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); max-width: 34rem; }
+  .rep-proof > div { padding: var(--space-4); background: var(--wash-sage); border-radius: var(--radius-sm); }
+  .rep-proof .label { margin: 0; color: var(--color-ink); }
+  .big { margin: var(--space-2) 0 0; font-family: var(--font-display); font-size: var(--text-name); line-height: 1; }
+  .small { margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--color-graphite); }
+  .note { margin: var(--space-4) 0 0; max-width: 64ch; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+
+  .repo-band { margin-top: var(--space-8); background: var(--color-paper-deep); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .repo-inner { padding-block: var(--space-8); display: grid; gap: var(--space-4); }
+  .repo-inner .label { margin: 0; color: var(--color-graphite); }
+  .repo-link { font-family: var(--font-display); font-size: var(--text-role); color: var(--color-ink); text-decoration: none; overflow-wrap: anywhere; }
+  .repo-link:hover { color: var(--color-accent); }
+  .pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); font-family: var(--font-label); font-size: var(--text-sm); }
+  .pager a { color: var(--color-graphite); }
+</style>
