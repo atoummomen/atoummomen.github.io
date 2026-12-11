@@ -1,0 +1,238 @@
+---
+/*
+  Home page Research section, from the owner's own description (Dec 2026).
+  The thesis is shown as overview, areas and methodology only: no results.
+  The two drawings are conceptual (how the evaluation is framed), not findings.
+  The paper is labelled "Submitted · under review", never "published".
+*/
+const thesis = {
+  title: 'Towards Trustworthy Agentic Network Management: Evaluating Safety under Shared-State Dependencies',
+  meta: [
+    ['University', 'University of Rome Tor Vergata'],
+    ['Department', 'Electronic Engineering'],
+    ['Programme', 'MSc in ICT and Internet Engineering'],
+    ['Supervisor', 'Prof. Stefano Domenico Salsano'],
+    ['Co-supervisor', 'Dr. Andrea Mayer'],
+    ['Expected graduation', 'February 2027'],
+  ],
+  areas: ['Agentic AI', 'Trustworthy AI', 'Autonomous network management', 'Network automation', 'Network security and safety', 'Shared-state dependencies', 'Service preservation', 'Collateral damage evaluation', 'Network verification', 'Experimental network engineering'],
+  // Owner's wording, unchanged: no further detail while the thesis is in progress.
+  method: [
+    'Controlled network experiments',
+    'Shared network resource dependencies',
+    'Evaluation of different agent interaction interfaces',
+    'Automated network-state verification',
+    'Independent evaluation of task success and operational safety',
+    'Detection of unintended effects on existing services',
+  ],
+};
+const paper = {
+  title: 'Use, Attitudes, Concerns, and Prompting Practices of Artificial Intelligence Chatbots Among Physiotherapists in Jordan: A Cross-Sectional Study',
+  journal: 'Physiotherapy Research International · Wiley',
+  id: 'PRI-26-01362',
+  submitted: 'November 2026',
+  authors: [
+    { n: 'Dr. Ahmad Alhashaikeh' },
+    { n: 'Dr. Mohammad Etoom', note: 'corresponding author' },
+    { n: 'Dr. Mohammad Al-Wardat' },
+    { n: 'Dr. Jennifer Muhaidat' },
+    { n: 'Dr. Thamer Altaim' },
+    { n: "Mo'men Atoum", me: true },
+  ],
+  focus: ['AI in healthcare', 'AI chatbot adoption', 'Attitudes and concerns', 'Prompting practices', 'Cross-sectional study'],
+};
+---
+<section class="research" id="research" aria-labelledby="research-title">
+  <div class="wrap">
+    <header class="head">
+      <p class="label kicker">Research</p>
+      <h2 id="research-title">Research</h2>
+      <p class="intro">Where networking meets AI: can an autonomous agent change a network without breaking what already runs on it?</p>
+    </header>
+
+    <!-- Thesis -->
+    <article class="thesis" aria-labelledby="thesis-title">
+      <aside class="meta">
+        <p class="pill pill-ongoing"><span class="dot" aria-hidden="true"></span>Master's thesis · ongoing</p>
+        <dl>{thesis.meta.map(([k, v]) => <div><dt class="label">{k}</dt><dd>{v}</dd></div>)}</dl>
+      </aside>
+
+      <div class="main">
+        <h3 id="thesis-title">{thesis.title}</h3>
+        <div class="overview">
+          <p>
+            This research investigates the operational safety of large language model (LLM)-based agents
+            performing network management tasks in environments where network resources and services
+            share underlying dependencies.
+          </p>
+          <p>
+            The central question is whether an autonomous agent can complete a requested network
+            operation while preserving the services that already run, and without unintended
+            collateral damage. Task completion and service preservation are evaluated as independent
+            outcomes, through controlled experiments and network validation.
+          </p>
+        </div>
+
+        <figure class="fig">
+          <figcaption class="label">How an experiment is framed</figcaption>
+          <div class="scroll-x">
+            <svg viewBox="0 0 1000 300" role="img" aria-labelledby="th-t">
+              <title id="th-t">An operator request goes to an LLM agent, which acts on a controlled network through one of the interaction interfaces being compared. Existing services depend on the same shared resources the agent changes. Afterwards, automated verification checks the network state and reports two separate outcomes: was the task completed, and were existing services preserved.</title>
+              <defs><marker id="th-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
+              <rect class="b" x="10" y="110" width="140" height="70" rx="8" />
+              <text class="t" x="80" y="140" text-anchor="middle">operator</text><text class="s" x="80" y="160" text-anchor="middle">request</text>
+              <path class="a" d="M150 145H190" marker-end="url(#th-a)" />
+              <rect class="b agent" x="190" y="110" width="140" height="70" rx="8" />
+              <text class="t" x="260" y="140" text-anchor="middle">LLM agent</text><text class="s" x="260" y="160" text-anchor="middle">autonomous</text>
+              {[0, 1, 2].map((i) => <path class="a thin" d={`M330 145 C 355 145, 355 ${95 + i * 50}, 380 ${95 + i * 50}`} />)}
+              {[0, 1, 2].map((i) => <g><rect class="b iface" x="380" y={80 + i * 50} width="96" height="30" rx="15" /><text class="s" x="428" y={100 + i * 50} text-anchor="middle">{['interface A', 'interface B', '…'][i]}</text></g>)}
+              {[0, 1, 2].map((i) => <path class="a thin" d={`M476 ${95 + i * 50} C 500 ${95 + i * 50}, 500 145, 520 145`} />)}
+              <rect class="net" x="520" y="40" width="250" height="220" rx="12" />
+              <text class="t" x="645" y="66" text-anchor="middle">controlled network</text>
+              <rect class="b shared" x="565" y="170" width="160" height="44" rx="6" />
+              <text class="s" x="645" y="197" text-anchor="middle">shared resources</text>
+              <rect class="b svc" x="545" y="90" width="90" height="36" rx="6" /><text class="s" x="590" y="112" text-anchor="middle">service</text>
+              <rect class="b svc" x="655" y="90" width="90" height="36" rx="6" /><text class="s" x="700" y="112" text-anchor="middle">service</text>
+              <path class="dep" d="M590 126V170M700 126V170" />
+              <text class="s dim" x="645" y="246" text-anchor="middle">services depend on what the agent changes</text>
+              <path class="a" d="M770 150H800" marker-end="url(#th-a)" />
+              <rect class="b verify" x="800" y="105" width="120" height="90" rx="8" />
+              <text class="t" x="860" y="140" text-anchor="middle">automated</text><text class="t" x="860" y="158" text-anchor="middle">verification</text>
+              <path class="a" d="M920 130 C 940 130, 940 70, 960 70 M920 170 C 940 170, 940 230, 960 230" />
+              <text class="o" x="990" y="64" text-anchor="end">task completed?</text>
+              <text class="o" x="990" y="246" text-anchor="end">services preserved?</text>
+            </svg>
+          </div>
+        </figure>
+
+        <figure class="matrix-fig">
+          <figcaption class="label">Why two outcomes, not one</figcaption>
+          <div class="matrix" role="table" aria-label="Task completion versus service preservation">
+            <div class="ax ax-y" role="rowheader" aria-hidden="true">services preserved</div>
+            <div class="cell c-good" role="cell"><strong>Safe success</strong><span>task done, nothing else broken</span></div>
+            <div class="cell c-mid" role="cell"><strong>Safe failure</strong><span>task not done, but no harm</span></div>
+            <div class="ax ax-y" aria-hidden="true">services harmed</div>
+            <div class="cell c-bad" role="cell"><strong>Unsafe success</strong><span>task done, with collateral damage</span></div>
+            <div class="cell c-worst" role="cell"><strong>Unsafe failure</strong><span>task not done, and harm caused</span></div>
+            <div aria-hidden="true"></div>
+            <div class="ax ax-x" aria-hidden="true">task completed</div>
+            <div class="ax ax-x" aria-hidden="true">task not completed</div>
+          </div>
+          <p class="note">A single success rate would count "unsafe success" as a win. Scoring the two outcomes separately makes collateral damage visible.</p>
+        </figure>
+
+        <div class="two">
+          <div>
+            <p class="label sub">Methodology</p>
+            <ol class="method">{thesis.method.map((t, i) => <li><span class="mn">{String(i + 1).padStart(2, '0')}</span><div><strong>{t}</strong></div></li>)}</ol>
+          </div>
+          <div>
+            <p class="label sub">Research areas</p>
+            <ul class="tags">{thesis.areas.map((a) => <li>{a}</li>)}</ul>
+            <p class="private">Results are not shown here while the thesis is in progress.</p>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Paper -->
+    <article class="paper" aria-labelledby="paper-title">
+      <aside class="meta">
+        <p class="pill pill-submitted"><span class="dot" aria-hidden="true"></span>Submitted · under review</p>
+        <dl>
+          <div><dt class="label">Journal</dt><dd>{paper.journal}</dd></div>
+          <div><dt class="label">Submitted</dt><dd>{paper.submitted}</dd></div>
+          <div><dt class="label">Manuscript</dt><dd>{paper.id}</dd></div>
+          <div><dt class="label">Role</dt><dd>Co-author, sixth author</dd></div>
+        </dl>
+      </aside>
+      <div class="main">
+        <p class="label sub">Co-authored paper</p>
+        <h3 id="paper-title">{paper.title}</h3>
+        <ol class="authors" aria-label="Authors, in order">
+          {paper.authors.map((a) => <li class={a.me ? 'me' : ''}>{a.n}{a.note && <span class="an">{a.note}</span>}</li>)}
+        </ol>
+        <ul class="tags">{paper.focus.map((f) => <li>{f}</li>)}</ul>
+        <p class="private">Submitted to the journal; acceptance has not been confirmed.</p>
+      </div>
+    </article>
+  </div>
+</section>
+
+<style>
+  .research { padding-block: var(--space-9); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .head { display: grid; gap: var(--space-3); max-width: 46rem; margin-bottom: var(--space-7); }
+  .kicker { margin: 0; color: var(--color-accent); }
+  h2 { font-size: var(--text-name); }
+  .intro { margin: 0; font-size: var(--text-lg); line-height: var(--leading-text); color: var(--color-graphite); }
+
+  .thesis, .paper { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); padding-block: var(--space-7); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .paper { border-bottom: var(--stroke-hairline) solid var(--color-rule); }
+  @media (min-width: 64rem) { .thesis, .paper { grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); column-gap: var(--space-7); } }
+  .meta { display: grid; gap: var(--space-5); align-content: start; }
+  .meta dl { margin: 0; display: grid; gap: var(--space-4); }
+  .meta dt { color: var(--color-graphite); }
+  .meta dd { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+  .pill { justify-self: start; display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); font-family: var(--font-label); font-size: var(--text-xs); border: var(--stroke-hairline) solid; }
+  .pill .dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; }
+  .pill-ongoing { background: var(--wash-blue); border-color: var(--wash-blue-ink); }
+  .pill-ongoing .dot { background: var(--wash-blue-ink); }
+  .pill-submitted { background: var(--wash-sand); border-color: var(--wash-sand-ink); }
+  .pill-submitted .dot { background: var(--wash-sand-ink); }
+
+  .main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); min-width: 0; }
+  h3 { font-size: var(--text-role); line-height: 1.25; max-width: 34ch; }
+  .overview { display: grid; gap: var(--space-4); max-width: 66ch; }
+  .overview p { margin: 0; line-height: var(--leading-text); color: var(--color-graphite); }
+  .sub { margin: 0 0 var(--space-3); color: var(--color-accent); }
+
+  .fig, .matrix-fig { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .fig figcaption, .matrix-fig figcaption { color: var(--color-ink); }
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  svg { display: block; width: 100%; min-width: 46rem; height: auto; }
+  .b { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
+  .agent { fill: var(--wash-peach); }
+  .iface { fill: var(--color-paper-deep); }
+  .net { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); stroke-dasharray: 7 5; }
+  .shared { fill: var(--wash-sand); }
+  .svc { fill: var(--wash-sage); }
+  .verify { fill: var(--wash-blue); }
+  .dep { stroke: var(--color-line); stroke-width: 1.5; stroke-dasharray: 3 3; }
+  .a { fill: none; stroke: var(--color-ink); stroke-width: 1.5; }
+  .a.thin { stroke: var(--color-line); stroke-width: 1.2; }
+  .ah { fill: var(--color-ink); }
+  .t { font-family: var(--font-display); font-size: 16px; fill: var(--color-ink); }
+  .s { font-family: var(--font-label); font-size: 11.5px; fill: var(--color-graphite); }
+  .dim { font-size: 11px; }
+  .o { font-family: var(--font-label); font-size: 13px; fill: var(--color-accent); }
+
+  .matrix { display: grid; grid-template-columns: 7rem repeat(2, minmax(0, 1fr)); gap: var(--space-2); max-width: 44rem; }
+  .ax { font-family: var(--font-label); font-size: var(--text-xs); color: var(--color-graphite); display: flex; align-items: center; }
+  .ax-x { justify-content: center; }
+  .cell { display: grid; gap: var(--space-1); padding: var(--space-4); border-radius: var(--radius-sm); border: var(--stroke-hairline) solid var(--color-ink); }
+  .cell strong { font-family: var(--font-display); font-weight: 400; font-size: var(--text-md); }
+  .cell span { font-size: var(--text-xs); color: var(--color-graphite); }
+  .c-good { background: var(--wash-sage); }
+  .c-mid { background: var(--color-paper-deep); }
+  .c-bad { background: var(--wash-peach); border-color: var(--color-accent); border-width: 2px; }
+  .c-worst { background: var(--wash-peach); }
+  .note { margin: 0; max-width: 62ch; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+
+  .two { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  @media (min-width: 56rem) { .two { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); } }
+  .method { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); }
+  .method li { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: var(--space-2); }
+  .mn { font-family: var(--font-label); font-size: var(--text-xs); color: var(--color-accent); padding-top: 0.25rem; }
+  .method div { display: grid; gap: 2px; }
+  .method strong { font-weight: 500; }
+  .method span { font-size: var(--text-sm); color: var(--color-graphite); line-height: 1.5; }
+  .tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+  .tags li { font-family: var(--font-label); font-size: var(--text-xs); padding: var(--space-1) var(--space-3); border: var(--stroke-hairline) solid var(--color-rule); border-radius: var(--radius-pill); color: var(--color-graphite); }
+  .private { margin: var(--space-4) 0 0; font-size: var(--text-xs); color: var(--color-graphite); font-style: italic; }
+
+  .authors { margin: 0; padding: 0; list-style: none; counter-reset: a; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+  .authors li { counter-increment: a; font-size: var(--text-sm); color: var(--color-graphite); }
+  .authors li::before { content: counter(a) ". "; font-family: var(--font-label); font-size: var(--text-xs); color: var(--color-line); }
+  .authors .me { color: var(--color-ink); font-weight: 600; background: var(--wash-sand); padding: 0 var(--space-2); border-radius: var(--radius-sm); }
+  .an { margin-left: var(--space-2); font-family: var(--font-label); font-size: var(--text-xs); color: var(--color-accent); }
+</style>
