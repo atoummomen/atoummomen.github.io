@@ -1,10 +1,33 @@
 ---
 /*
-  Home page About section. Built only from facts already confirmed on this site
-  (education, thesis, paper, the five projects and their stacks). Anything not yet
-  confirmed by the owner (earlier degrees, languages, location, work history,
-  certifications) is deliberately left out rather than guessed.
+  Home page About section, from facts the owner confirmed (Dec 2026): education,
+  location, languages, internship, plus the projects and research on this site.
+  Certifications are hidden until the owner adds them.
+  shortcut: the portrait is a monogram tile until the owner's photo arrives; swap the
+  .portrait contents for an <img> (with alt text) when it does.
 */
+const education = [
+  { degree: 'MSc in ICT and Internet Engineering', where: 'University of Rome Tor Vergata, Italy', sub: 'Department of Electronic Engineering', when: 'September 2024 – present', note: 'Expected graduation February 2027' },
+  { degree: 'BSc in Computer Science', where: 'The World Islamic Sciences and Education University, Jordan', sub: '', when: 'February 2019 – July 2023', note: '' },
+];
+const experience = {
+  role: 'AI & Data Analyst Intern',
+  org: 'The Hope International Company · Amman, Jordan',
+  when: 'July 2022 – October 2022',
+  points: [
+    'Built Python data processing pipelines and analytical models.',
+    'Worked with datasets of more than 5,000 records.',
+    'Tested and debugged applications.',
+    'Validated APIs with Postman.',
+  ],
+};
+// CEFR has six steps (A1–C2); native speakers fill the scale.
+const cefr = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const languages = [
+  { l: 'Arabic', level: 6, label: 'Native' },
+  { l: 'English', level: 4, label: 'B2 (CEFR) · IELTS' },
+  { l: 'Italian', level: 2, label: 'A2 (CEFR) · self-assessed' },
+];
 const areas = [
   { t: 'Networking', c: 'blue', d: 'Linux datacenter networking: the kernel datapath, overlays and virtual switching.',
     ev: [['XDP/eBPF VLAN filter', '/projects/xdp-vlan-policy-filter'], ['Manual IaaS', '/projects/manual-iaas-infrastructure']] },
@@ -18,7 +41,7 @@ const areas = [
 const toolbox = [
   ['Linux networking', ['eBPF/XDP', 'Open vSwitch', 'OpenFlow', 'VXLAN', 'VLAN', 'network namespaces', 'Linux bridge', 'iptables / NAT', 'iproute2']],
   ['Virtualization and containers', ['QEMU/KVM', 'libvirt', 'unshare', 'pivot_root', 'OverlayFS', 'LVM', 'iSCSI', 'Docker', 'Containerlab']],
-  ['Programming and automation', ['C', 'Python', 'Bash', 'MCP', 'pytest', 'bpftool', 'dnsmasq']],
+  ['Programming and automation', ['C', 'Python', 'Bash', 'MCP', 'pytest', 'bpftool', 'dnsmasq', 'Postman']],
 ];
 ---
 <section class="about" id="about" aria-labelledby="about-title">
@@ -29,25 +52,60 @@ const toolbox = [
     </header>
 
     <div class="intro-grid">
-      <p class="statement">
-        I learn systems by building them from their parts: a container runtime from namespaces,
-        an IaaS platform from Open vSwitch and VXLAN, a VLAN filter in XDP. Now I am asking whether
-        AI agents can manage networks safely when services share the resources they change.
-      </p>
-      <dl class="edu">
-        <div>
-          <dt class="label">Education</dt>
-          <dd>
-            <strong>MSc in ICT and Internet Engineering</strong>
-            <span>University of Rome Tor Vergata · Department of Electronic Engineering</span>
-            <span>Expected February 2027</span>
-          </dd>
+      <div class="lead">
+        <p class="statement">
+          I learn systems by building them from their parts: a container runtime from namespaces,
+          an IaaS platform from Open vSwitch and VXLAN, a VLAN filter in XDP. Now I am asking whether
+          AI agents can manage networks safely when services share the resources they change.
+        </p>
+        <p class="based"><span class="label">Based in</span> Rome, Italy</p>
+      </div>
+      <div class="portrait" aria-hidden="true">
+        <span class="mono">MA</span>
+        <span class="frame-note">Mo'men Atoum</span>
+      </div>
+    </div>
+
+    <div class="cv">
+      <section class="block" aria-labelledby="edu-h">
+        <h3 id="edu-h" class="label">Education</h3>
+        <ol class="timeline">
+          {education.map((e) => (
+            <li>
+              <span class="when">{e.when}</span>
+              <strong>{e.degree}</strong>
+              <span>{e.where}</span>
+              {e.sub && <span>{e.sub}</span>}
+              {e.note && <span class="note">{e.note}</span>}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section class="block" aria-labelledby="exp-h">
+        <h3 id="exp-h" class="label">Experience</h3>
+        <div class="job">
+          <span class="when">{experience.when}</span>
+          <strong>{experience.role}</strong>
+          <span>{experience.org}</span>
+          <ul>{experience.points.map((p) => <li>{p}</li>)}</ul>
         </div>
-        <div>
-          <dt class="label">Thesis</dt>
-          <dd><a href="#research">Towards Trustworthy Agentic Network Management: Evaluating Safety under Shared-State Dependencies</a></dd>
-        </div>
-      </dl>
+      </section>
+
+      <section class="block" aria-labelledby="lang-h">
+        <h3 id="lang-h" class="label">Languages</h3>
+        <ul class="langs">
+          {languages.map((g) => (
+            <li>
+              <div class="lang-top"><strong>{g.l}</strong><span>{g.label}</span></div>
+              <div class="scale" role="img" aria-label={`${g.l}: ${g.label}`}>
+                {cefr.map((c, i) => <span class={i < g.level ? 'on' : ''} title={c}></span>)}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p class="scale-key" aria-hidden="true">{cefr.map((c) => <span>{c}</span>)}</p>
+      </section>
     </div>
 
     <div class="areas">
@@ -61,7 +119,7 @@ const toolbox = [
     </div>
 
     <div class="tools">
-      <p class="label">Toolbox, as used in the projects above</p>
+      <p class="label">Toolbox</p>
       <div class="tool-groups">
         {toolbox.map(([g, items]) => (
           <div><h4>{g}</h4><ul class="tags">{(items as string[]).map((i) => <li>{i}</li>)}</ul></div>
@@ -77,16 +135,45 @@ const toolbox = [
   .kicker { margin: 0; color: var(--color-accent); }
   h2 { font-size: var(--text-name); }
 
-  .intro-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); padding-bottom: var(--space-8); }
-  @media (min-width: 64rem) { .intro-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; } }
-  .statement { margin: 0; font-family: var(--font-display); font-size: var(--text-role); line-height: 1.45; max-width: 34ch; color: var(--color-ink); }
-  .edu { margin: 0; display: grid; gap: var(--space-5); }
-  .edu > div { border-top: var(--stroke-hairline) solid var(--color-ink); padding-top: var(--space-3); }
-  .edu dt { color: var(--color-graphite); }
-  .edu dd { margin: var(--space-2) 0 0; display: grid; gap: var(--space-1); }
-  .edu strong { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
-  .edu span { font-size: var(--text-sm); color: var(--color-graphite); }
-  .edu a { font-family: var(--font-display); font-size: var(--text-md); color: var(--color-ink); text-decoration-color: var(--color-accent); text-underline-offset: 0.2em; }
+  .intro-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); padding-bottom: var(--space-8); align-items: end; }
+  @media (min-width: 56rem) { .intro-grid { grid-template-columns: minmax(0, 1fr) 15rem; } }
+  .lead { display: grid; gap: var(--space-5); }
+  .statement { margin: 0; font-family: var(--font-display); font-size: var(--text-role); line-height: 1.45; max-width: 36ch; color: var(--color-ink); }
+  .based { margin: 0; display: flex; align-items: baseline; gap: var(--space-3); font-size: var(--text-md); }
+  .based .label { color: var(--color-graphite); }
+  .portrait {
+    position: relative;
+    aspect-ratio: 4 / 5;
+    max-width: 15rem;
+    display: grid;
+    place-items: center;
+    background: var(--wash-sand);
+    border: var(--stroke-hairline) solid var(--color-ink);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+  .portrait::before { content: ""; position: absolute; inset: var(--space-3); border: var(--stroke-hairline) solid var(--wash-sand-ink); border-radius: var(--radius-sm); }
+  .mono { font-family: var(--font-display); font-size: 5rem; letter-spacing: var(--tracking-display); color: var(--color-ink); }
+  .frame-note { position: absolute; bottom: var(--space-5); font-family: var(--font-label); font-size: var(--text-xs); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--wash-sand-ink); }
+
+  .cv { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); padding-bottom: var(--space-8); }
+  @media (min-width: 64rem) { .cv { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.9fr); } }
+  .block h3 { margin: 0 0 var(--space-4); padding-bottom: var(--space-3); border-bottom: var(--stroke-hairline) solid var(--color-ink); color: var(--color-ink); font-weight: 500; }
+  .when { font-family: var(--font-label); font-size: var(--text-xs); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-accent); }
+  .timeline { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-5); }
+  .timeline li, .job { display: grid; gap: var(--space-1); }
+  .timeline strong, .job strong { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .timeline span:not(.when), .job > span:not(.when) { font-size: var(--text-sm); color: var(--color-graphite); }
+  .timeline .note { color: var(--color-ink) !important; }
+  .job ul { margin: var(--space-3) 0 0; padding-left: var(--space-5); display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--color-graphite); }
+  .langs { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-4); }
+  .lang-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+  .lang-top strong { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .lang-top span { font-size: var(--text-xs); color: var(--color-graphite); text-align: right; }
+  .scale { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; margin-top: var(--space-2); }
+  .scale span { height: 0.45rem; background: var(--color-paper-deep); border-radius: 1px; }
+  .scale span.on { background: var(--wash-blue-ink); }
+  .scale-key { margin: var(--space-2) 0 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; font-family: var(--font-label); font-size: 0.65rem; color: var(--color-graphite); text-align: center; }
 
   .areas { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding-bottom: var(--space-8); }
   @media (min-width: 48rem) { .areas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
