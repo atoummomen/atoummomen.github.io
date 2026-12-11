@@ -1,0 +1,157 @@
+---
+/*
+  NetDoctor-MCP architecture, driven by tool. From netdoctor/server.py and checks.py:
+  an MCP client launches the server over stdio; each tool runs in a worker thread and
+  only reads: ping/ip (iputils, iproute2), dnspython over UDP/53 (only when
+  query_public=true), iw, nmcli and /proc/net/wireless. Choosing a tool lights its
+  path, lists the exact system calls and the shape of what comes back (field names
+  from the code; no sample values are invented).
+*/
+const tools = {
+  ping_hosts: {
+    sig: 'ping_hosts(count=4)',
+    what: 'ICMP loss and min/avg/max RTT for 1.1.1.1, 8.8.8.8 and 9.9.9.9, plus the IPv4 gateways the kernel picks for those probes.',
+    on: ['t-ping', 'e-ping', 'k-ip', 'k-ping', 'x-net'],
+    calls: ['ip -j -4 route get <ip> ipproto icmp', 'ping -4 -n -c <count> -W 2 -i 0.2 [-I <iface>] <ip>'],
+    shape: '{\n  "gateway_found": bool,\n  "results": [\n    { "target": "gateway" | "public", "ip", "interface"?,\n      "sent", "received", "loss_pct",\n      "rtt_min_ms", "rtt_avg_ms", "rtt_max_ms",\n      "route"? }\n  ]\n}',
+  },
+  dns_compare: {
+    sig: 'dns_compare(domain="example.com", query_public=false)',
+    what: 'The OS name lookup. With query_public=true, the same absolute name is also asked of Cloudflare, Google and Quad9, and the IPv4 answer sets are compared.',
+    on: ['t-dns', 'e-dns', 'k-libc', 'k-dnspy', 'x-dns'],
+    calls: ['getaddrinfo via the OS resolver (hosts file, cache, search domains)', 'dnspython A query → 1.1.1.1 · 8.8.8.8 · 9.9.9.9 over UDP/53 (opt-in)'],
+    shape: '{\n  "domain", "public_queried": bool,\n  "resolvers": { "system", "cloudflare"?, "google"?, "quad9"? },\n  "notes": [ … ]\n}',
+  },
+  wifi_status: {
+    sig: 'wifi_status()',
+    what: 'The first associated Wi-Fi interface it can verify, with signal, client bitrates and transmit retry counters.',
+    on: ['t-wifi', 'e-wifi', 'k-iw', 'k-nm', 'k-proc', 'x-air'],
+    calls: ['read /proc/net/wireless', 'iw dev <iface> link · iw dev <iface> station get <bssid>', 'nmcli -t -f ACTIVE,SSID,RATE,SIGNAL,CHAN dev wifi list (cached, no rescan)'],
+    shape: '{\n  "available": bool, "interface", "connection_source",\n  "signal_dbm", "tx_bitrate", "rx_bitrate",\n  "tx_retries", "tx_failed", "ssid", "channel",\n  "signal_pct", "link_quality", "signal_level_raw", "note"?\n}',
+  },
+};
+---
+<div class="explorer" data-explorer data-tool="ping_hosts">
+  <div class="pick" role="group" aria-label="Tool">
+    {Object.keys(tools).map((k, i) => <button type="button" data-pick={k} aria-pressed={i === 0 ? 'true' : 'false'}><code>{k}</code></button>)}
+  </div>
+
+  <div class="scroll-x">
+    <svg viewBox="0 0 1100 420" role="img" aria-labelledby="nd-t">
+      <title id="nd-t">An MCP client launches NetDoctor-MCP over stdio. The server exposes three read-only tools, each run in a worker thread. ping_hosts calls ip route and ping toward the network; dns_compare uses the OS resolver and, only when allowed, public resolvers over UDP/53; wifi_status reads /proc/net/wireless and calls iw and nmcli.</title>
+
+      <!-- Client -->
+      <g class="blk client"><rect x="20" y="150" width="190" height="110" rx="10" /><text class="b-t" x="115" y="192" text-anchor="middle">MCP client</text><text class="b-s" x="115" y="214" text-anchor="middle">e.g. Claude Code</text><text class="b-s" x="115" y="232" text-anchor="middle">asks in plain language</text></g>
+      <path class="link" d="M210 205H290" />
+      <text class="l-t" x="250" y="194" text-anchor="middle">stdio</text>
+      <text class="l-t" x="250" y="226" text-anchor="middle">JSON-RPC</text>
+
+      <!-- Server -->
+      <rect class="server" x="290" y="40" width="330" height="340" rx="12" />
+      <text class="s-t" x="312" y="72">NetDoctor-MCP</text>
+      <text class="b-s" x="312" y="92">runs as the user · tools in worker threads</text>
+      {[['t-ping', 'ping_hosts', 130], ['t-dns', 'dns_compare', 210], ['t-wifi', 'wifi_status', 290]].map(([id, n, y]) => (
+        <g class="blk tool" data-id={id}><rect x="312" y={y as number} width="286" height="58" rx="8" /><text class="t-n" x="332" y={(y as number) + 26}>{n}</text><text class="b-s" x="332" y={(y as number) + 44}>readOnlyHint · destructiveHint false</text></g>
+      ))}
+
+      <!-- Kernel / system sources -->
+      {[
+        ['k-ip', 'ip route get', 'iproute2', 700, 60], ['k-ping', 'ping', 'iputils', 700, 116],
+        ['k-libc', 'OS resolver', 'getaddrinfo', 700, 186], ['k-dnspy', 'dnspython', 'UDP/53 · opt-in', 700, 242],
+        ['k-proc', '/proc/net/wireless', 'read', 700, 306], ['k-iw', 'iw', 'link · station', 860, 306], ['k-nm', 'nmcli', 'cached scan', 860, 362],
+      ].map(([id, t, s, x, y]) => (
+        <g class="blk src" data-id={id}><rect x={x as number} y={y as number} width="140" height="46" rx="6" /><text class="b-t2" x={(x as number) + 12} y={(y as number) + 21}>{t}</text><text class="b-s" x={(x as number) + 12} y={(y as number) + 37}>{s}</text></g>
+      ))}
+      <path class="link" data-id="e-ping" d="M598 159 C 650 159, 650 83, 700 83 M598 159 C 650 159, 650 139, 700 139" />
+      <path class="link" data-id="e-dns" d="M598 239 C 650 239, 650 209, 700 209 M598 239 C 650 239, 650 265, 700 265" />
+      <path class="link" data-id="e-wifi" d="M598 319 C 650 319, 650 329, 700 329 M598 319 C 650 319, 780 300, 860 329 M598 319 C 650 319, 780 390, 860 385" />
+
+      <!-- Outside -->
+      <g class="blk out" data-id="x-net"><rect x="900" y="60" width="180" height="102" rx="8" /><text class="b-t2" x="914" y="84">gateways</text><text class="b-s" x="914" y="104">kernel-selected next hops</text><text class="b-t2" x="914" y="130">1.1.1.1 · 8.8.8.8</text><text class="b-t2" x="914" y="148">9.9.9.9</text></g>
+      <path class="link" data-id="x-net" d="M840 100 H900" />
+      <g class="blk out" data-id="x-dns"><rect x="900" y="186" width="180" height="102" rx="8" /><text class="b-t2" x="914" y="210">Cloudflare</text><text class="b-t2" x="914" y="230">Google</text><text class="b-t2" x="914" y="250">Quad9</text><text class="b-s" x="914" y="272">only with query_public</text></g>
+      <path class="link dash" data-id="x-dns" d="M840 265 H900" />
+      <g class="blk out" data-id="x-air"><rect x="1010" y="306" width="70" height="102" rx="8" /><text class="b-s" x="1045" y="352" text-anchor="middle">Wi-Fi</text><text class="b-s" x="1045" y="368" text-anchor="middle">AP</text></g>
+      <text class="ro" x="455" y="402" text-anchor="middle">reads only · changes no network setting</text>
+    </svg>
+  </div>
+
+  <div class="detail">
+    <div>
+      <p class="label">Signature</p>
+      <p class="sig"><code data-sig></code></p>
+      <p class="what" data-what aria-live="polite"></p>
+      <p class="label">System calls</p>
+      <ul class="calls" data-calls></ul>
+    </div>
+    <div>
+      <p class="label">What comes back</p>
+      <pre><code data-shape></code></pre>
+    </div>
+  </div>
+
+  <script type="application/json" data-tools set:html={JSON.stringify(tools)} />
+</div>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-explorer]')) {
+    const tools = JSON.parse(root.querySelector('[data-tools]')!.textContent!) as Record<string, { sig: string; what: string; on: string[]; calls: string[]; shape: string }>;
+    const show = (k: string) => {
+      const t = tools[k];
+      root.dataset.tool = k;
+      root.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pick === k)));
+      root.querySelectorAll<SVGElement>('[data-id]').forEach((el) => el.classList.toggle('on', t.on.includes(el.dataset.id!)));
+      root.querySelector('[data-sig]')!.textContent = t.sig;
+      root.querySelector('[data-what]')!.textContent = t.what;
+      root.querySelector('[data-shape]')!.textContent = t.shape;
+      root.querySelector('[data-calls]')!.replaceChildren(...t.calls.map((c) => { const li = document.createElement('li'); const code = document.createElement('code'); code.textContent = c; li.appendChild(code); return li; }));
+    };
+    root.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((b) => b.addEventListener('click', () => show(b.dataset.pick!)));
+    show(root.dataset.tool!);
+  }
+</script>
+
+<style>
+  .explorer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .pick { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .pick button { padding: var(--space-2) var(--space-4); border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); background: transparent; color: var(--color-ink); cursor: pointer; }
+  .pick button code { font-family: var(--font-code); font-size: var(--text-sm); }
+  .pick button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }
+
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  svg { display: block; width: 100%; min-width: 48rem; height: auto; }
+  .blk rect { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); transition: opacity var(--duration-fast); }
+  .client rect { fill: var(--wash-blue); }
+  .server { fill: var(--wash-peach); fill-opacity: 0.4; stroke: var(--wash-peach-ink); stroke-width: var(--stroke-diagram); }
+  .tool rect { fill: var(--color-paper); }
+  .src rect { fill: var(--color-paper-deep); }
+  .out rect { fill: var(--wash-sand); }
+  .b-t { font-family: var(--font-display); font-size: 19px; fill: var(--color-ink); }
+  .s-t { font-family: var(--font-display); font-size: 22px; fill: var(--color-ink); }
+  .t-n { font-family: var(--font-code); font-size: 15px; fill: var(--color-ink); }
+  .b-t2 { font-family: var(--font-code); font-size: 12.5px; fill: var(--color-ink); }
+  .b-s { font-family: var(--font-label); font-size: 11px; fill: var(--color-graphite); }
+  .link { fill: none; stroke: var(--color-line); stroke-width: var(--stroke-hairline); }
+  .dash { stroke-dasharray: 4 4; }
+  .l-t { font-family: var(--font-code); font-size: 11px; fill: var(--color-graphite); }
+  .ro { font-family: var(--font-label); font-size: 12px; letter-spacing: var(--tracking-label); text-transform: uppercase; fill: var(--wash-peach-ink); }
+
+  /* The chosen tool's path in the accent; other sources step back. */
+  .src, .out, .tool { opacity: 0.4; transition: opacity var(--duration-fast); }
+  .on { opacity: 1; }
+  .on rect { stroke: var(--color-accent); stroke-width: 2; }
+  path.on { stroke: var(--color-accent); stroke-width: 2; opacity: 1; }
+  path.link[data-id] { opacity: 0.5; }
+  path.link.on { opacity: 1; }
+
+  .detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  @media (min-width: 48rem) { .detail { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .detail .label { margin: 0 0 var(--space-2); color: var(--color-accent); }
+  .sig { margin: 0 0 var(--space-3); }
+  .sig code { font-family: var(--font-code); font-size: var(--text-sm); overflow-wrap: anywhere; }
+  .what { margin: 0 0 var(--space-5); line-height: var(--leading-text); color: var(--color-graphite); }
+  .calls { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+  .calls :global(li) { padding-left: var(--space-3); border-left: 2px solid var(--wash-peach-ink); }
+  .calls :global(code) { font-family: var(--font-code); font-size: var(--text-xs); overflow-wrap: anywhere; }
+  .detail pre { margin: 0; overflow-x: auto; padding: var(--space-4) var(--space-5); background: var(--color-ink); color: var(--color-paper); border-radius: var(--radius-sm); font-family: var(--font-code); font-size: var(--text-xs); line-height: 1.6; }
+</style>

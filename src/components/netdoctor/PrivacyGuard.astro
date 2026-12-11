@@ -1,0 +1,116 @@
+---
+/*
+  Live port of dns_compare's guard (netdoctor/checks.py: valid_hostname, looks_private).
+  Type a name, allow or deny public queries, and see what the server would do before
+  any packet is sent. Nothing is queried here: it only evaluates the rules.
+*/
+---
+<div class="guard" data-guard>
+  <div class="inputs">
+    <label class="field">
+      <span class="label">domain</span>
+      <input type="text" value="example.com." spellcheck="false" autocomplete="off" data-domain />
+    </label>
+    <label class="toggle">
+      <input type="checkbox" data-public />
+      <span>query_public</span>
+    </label>
+    <div class="tries" role="group" aria-label="Examples">
+      {['example.com.', 'printer.local', 'nas', 'corp.internal', '8.8.8.8'].map((d) => <button type="button" data-try={d}>{d}</button>)}
+    </div>
+  </div>
+
+  <ol class="checks" aria-live="polite">
+    <li data-step="valid"><span class="mark" aria-hidden="true"></span><div><strong>Is it a DNS hostname?</strong><span data-msg></span></div></li>
+    <li data-step="private"><span class="mark" aria-hidden="true"></span><div><strong>If public queries are on: does it look private?</strong><span data-msg></span></div></li>
+    <li data-step="send"><span class="mark" aria-hidden="true"></span><div><strong>Who gets asked</strong><span data-msg></span></div></li>
+  </ol>
+  <p class="foot">Rules ported from <code>valid_hostname</code> and <code>looks_private</code>. This page evaluates them only; it sends no queries.</p>
+</div>
+
+<script>
+  // Same expression and suffix list as netdoctor/checks.py.
+  const HOST_RE = /^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
+  const PRIVATE_TLDS = new Set(['local', 'localhost', 'lan', 'home', 'internal', 'intranet', 'corp', 'private', 'localdomain', 'arpa', 'test', 'invalid']);
+  const isIPv4 = (s: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(s);
+  const validHostname = (name: string) => {
+    const n = name.replace(/\.$/, '');
+    return HOST_RE.test(n) && ![...n].every((c) => '0123456789.'.includes(c)) && !isIPv4(n);
+  };
+  const looksPrivate = (name: string) => {
+    const labels = name.replace(/\.$/, '').toLowerCase().split('.');
+    return labels.length < 2 || PRIVATE_TLDS.has(labels[labels.length - 1]);
+  };
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-guard]')) {
+    const input = root.querySelector<HTMLInputElement>('[data-domain]')!;
+    const pub = root.querySelector<HTMLInputElement>('[data-public]')!;
+    const set = (step: string, state: 'ok' | 'stop' | 'skip', msg: string) => {
+      const li = root.querySelector<HTMLElement>(`[data-step="${step}"]`)!;
+      li.dataset.state = state;
+      li.querySelector('[data-msg]')!.textContent = msg;
+    };
+    const run = () => {
+      const d = input.value.trim();
+      if (!validHostname(d)) {
+        set('valid', 'stop', 'No. The tool refuses: "Enter a DNS hostname such as example.com. IP literals are unsupported."');
+        set('private', 'skip', 'Not reached.');
+        set('send', 'skip', 'Nobody. Nothing leaves the machine.');
+        return;
+      }
+      set('valid', 'ok', 'Yes.');
+      if (!pub.checked) {
+        set('private', 'skip', 'query_public is off, so the name never leaves the machine anyway.');
+        set('send', 'ok', 'Only the OS resolver. The result notes that public queries were skipped.');
+        return;
+      }
+      if (looksPrivate(d)) {
+        set('private', 'stop', 'Yes: a single label or a private suffix. Refused, so the name is not disclosed to public resolvers.');
+        set('send', 'skip', 'Nobody.');
+        return;
+      }
+      set('private', 'ok', 'No.');
+      set('send', 'ok', `The OS resolver, plus Cloudflare, Google and Quad9 for "${d.endsWith('.') ? d : d + '.'}" over UDP/53. Their IPv4 answer sets are compared.`);
+    };
+    input.addEventListener('input', run);
+    pub.addEventListener('change', run);
+    root.querySelectorAll<HTMLButtonElement>('[data-try]').forEach((b) => b.addEventListener('click', () => { input.value = b.dataset.try!; pub.checked = true; run(); }));
+    run();
+  }
+</script>
+
+<style>
+  .guard { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding: var(--space-5); background: var(--color-paper-deep); border-radius: var(--radius-sm); }
+  .inputs { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); }
+  .field { display: grid; gap: var(--space-2); flex: 1 1 16rem; }
+  .field .label { color: var(--color-graphite); }
+  .field input {
+    font-family: var(--font-code);
+    font-size: var(--text-md);
+    padding: var(--space-3) var(--space-4);
+    border: var(--stroke-hairline) solid var(--color-line);
+    border-radius: var(--radius-sm);
+    background: var(--color-paper);
+    color: var(--color-ink);
+    min-width: 0;
+  }
+  .toggle { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-code); font-size: var(--text-sm); padding-block: var(--space-3); cursor: pointer; }
+  .toggle input { width: 1.1rem; height: 1.1rem; accent-color: var(--color-accent); }
+  .tries { display: flex; flex-wrap: wrap; gap: var(--space-2); flex-basis: 100%; }
+  .tries button { font-family: var(--font-code); font-size: var(--text-xs); padding: var(--space-1) var(--space-3); border: var(--stroke-hairline) solid var(--color-rule); border-radius: var(--radius-pill); background: var(--color-paper); color: var(--color-graphite); cursor: pointer; }
+  .tries button:hover { border-color: var(--color-ink); color: var(--color-ink); }
+
+  .checks { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); }
+  .checks li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-4); background: var(--color-paper); border-left: 3px solid var(--color-rule); }
+  .checks li > div { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+  .checks strong { font-family: var(--font-label); font-weight: 500; }
+  .checks span { color: var(--color-graphite); overflow-wrap: anywhere; }
+  .mark { width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 1.5px solid var(--color-line); margin-top: 0.1rem; }
+  [data-state="ok"] { border-left-color: var(--wash-sage-ink) !important; }
+  [data-state="ok"] .mark { background: var(--wash-sage-ink); border-color: var(--wash-sage-ink); }
+  [data-state="stop"] { border-left-color: var(--color-accent) !important; }
+  [data-state="stop"] .mark { background: var(--color-accent); border-color: var(--color-accent); }
+  [data-state="skip"] { opacity: 0.55; }
+  .foot { margin: 0; font-size: var(--text-xs); color: var(--color-graphite); }
+  .foot code { font-family: var(--font-code); }
+</style>

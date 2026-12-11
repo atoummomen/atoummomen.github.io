@@ -1,0 +1,177 @@
+---
+/*
+  Project page: NetDoctor-MCP.
+  Every fact here comes from github.com/atoummomen/netdoctor-mcp: README.md,
+  netdoctor/server.py, netdoctor/checks.py, tests/ and pyproject.toml.
+  The README reports no field results, so the last section shows how to run it
+  and how it is tested rather than claiming outcomes.
+*/
+import Base from '../../layouts/Base.astro';
+import ToolExplorer from '../../components/netdoctor/ToolExplorer.astro';
+import PrivacyGuard from '../../components/netdoctor/PrivacyGuard.astro';
+
+const repo = 'https://github.com/atoummomen/netdoctor-mcp';
+const stack = ['Python', 'MCP SDK', 'dnspython', 'iproute2', 'iputils', 'iw', 'nmcli', 'pytest'];
+const facts = [
+  ['Transport', 'MCP over stdio'],
+  ['Tools', 'Three, all annotated read-only'],
+  ['Runs as', 'The user; network settings untouched'],
+  ['Tests', 'Fixtures for network-facing commands, plus a stdio round trip'],
+];
+const decisions = [
+  ['Read-only by design', 'Every tool carries readOnlyHint and destructiveHint=false. The server only runs lookups and reads counters; it never changes a route, an interface or a resolver.'],
+  ['Public DNS is opt-in', 'query_public defaults to false, because a public query discloses the name to three resolvers. Even when it is on, single-label names and private suffixes are refused.'],
+  ['Route-aware pings', 'Before pinging, the server asks the kernel which route and gateway each public probe would take, then pings those gateways too, on the right interface.'],
+  ['Bounded work', 'Ping counts are clamped to 1–10 with a 2-second reply wait, commands have timeouts, and Wi-Fi inspection reads cached scan data instead of triggering a rescan.'],
+  ['Never block the client', 'Each tool runs in a worker thread, so one slow command does not hold up other MCP requests.'],
+  ['Honest output', 'Results carry notes instead of verdicts: resolver disagreement is named but flagged as often normal for CDNs, and ICMP loss alone is not reported as a service being down.'],
+];
+---
+<Base title="NetDoctor-MCP · Mo'men Atoum" description="Read-only Linux network diagnostics over MCP stdio: reachability, DNS comparison and Wi-Fi health for an AI assistant.">
+  <article class="project">
+    <header class="wrap head">
+      <p class="label crumb"><a href="/">Projects</a> <span aria-hidden="true">/</span> 04</p>
+      <h1>NetDoctor-MCP</h1>
+      <p class="lede">
+        A small MCP server that gives an AI assistant, such as Claude Code, read-only network
+        diagnostics on a Linux machine: reachability and latency, DNS comparison, and Wi-Fi health.
+        It looks, it reports, and it changes nothing.
+      </p>
+      <div class="head-foot">
+        <dl class="facts">{facts.map(([k, v]) => <div><dt class="label">{k}</dt><dd>{v}</dd></div>)}</dl>
+        <a class="btn btn-primary" href={repo}>View repository on GitHub <span aria-hidden="true">↗</span></a>
+      </div>
+      <ul class="tags" aria-label="Stack">{stack.map((t) => <li>{t}</li>)}</ul>
+    </header>
+
+    <section class="wrap band" aria-labelledby="s-problem">
+      <div class="band-head"><span class="label num">01</span><h2 id="s-problem">Problem</h2></div>
+      <div class="band-body prose">
+        <p>
+          An assistant that can run shell commands can also misconfigure a network. NetDoctor-MCP
+          narrows what it may do to three well-defined, read-only checks, each with explicit limits,
+          so the assistant can diagnose connectivity, name resolution and Wi-Fi without being trusted
+          to change anything.
+        </p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-arch">
+      <div class="band-head"><span class="label num">02</span><h2 id="s-arch">Architecture</h2></div>
+      <div class="band-body">
+        <p class="prose intro">
+          The client launches the server over stdio and calls its tools. Pick one to see its path,
+          the exact system calls it makes, and the shape of the answer it returns.
+        </p>
+      </div>
+      <div class="band-wide"><ToolExplorer /></div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-guard">
+      <div class="band-head"><span class="label num">03</span><h2 id="s-guard">The privacy guard, live</h2></div>
+      <div class="band-body">
+        <p class="prose intro">
+          <code>dns_compare</code> decides what may leave the machine before it sends anything. Try a
+          public name, a <code>.local</code> printer, a bare hostname, an IP literal.
+        </p>
+      </div>
+      <div class="band-wide"><PrivacyGuard /></div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-why">
+      <div class="band-head"><span class="label num">04</span><h2 id="s-why">Key decisions, and why</h2></div>
+      <ol class="band-body decisions">
+        {decisions.map(([t, why], i) => (
+          <li><span class="label d-n">{String(i + 1).padStart(2, '0')}</span><h3>{t}</h3><p>{why}</p></li>
+        ))}
+      </ol>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-run">
+      <div class="band-head"><span class="label num">05</span><h2 id="s-run">Run and test it</h2></div>
+      <div class="band-body run">
+        <figure class="code">
+          <figcaption class="label">Install, then register with Claude Code</figcaption>
+          <pre><code>python3 -m venv .venv
+.venv/bin/pip install -e .
+claude mcp add netdoctor -- /path/to/netdoctor-mcp/.venv/bin/python -m netdoctor.server</code></pre>
+        </figure>
+        <figure class="code">
+          <figcaption class="label">Tests</figcaption>
+          <pre><code>.venv/bin/pip install -e '.[test]'
+.venv/bin/python -m pytest</code></pre>
+        </figure>
+        <p class="note">
+          The suite uses fixtures for the network-facing commands and lookups, so it does not depend on
+          the network it runs on, and it includes a full MCP stdio round trip. Requires Python 3.10+,
+          iputils <code>ping</code> and iproute2 <code>ip</code>; <code>iw</code> and <code>nmcli</code> add Wi-Fi detail.
+        </p>
+      </div>
+    </section>
+
+    <section class="repo-band">
+      <div class="wrap repo-inner">
+        <p class="label">Server, checks and tests</p>
+        <a class="repo-link" href={repo}>github.com/atoummomen/netdoctor-mcp <span aria-hidden="true">↗</span></a>
+        <nav class="pager" aria-label="Projects">
+          <a href="/projects/manual-iaas-infrastructure">← 03 · Manual IaaS Infrastructure</a>
+          <a href="/">Back to home</a>
+        </nav>
+      </div>
+    </section>
+  </article>
+</Base>
+
+<style>
+  .project { padding-bottom: var(--space-9); }
+  code { font-family: var(--font-code); font-size: 0.88em; }
+  .head { padding-block: var(--space-8) var(--space-7); display: grid; gap: var(--space-5); }
+  .crumb { margin: 0; color: var(--color-accent); }
+  .crumb a { color: inherit; text-decoration: none; }
+  .crumb a:hover { text-decoration: underline; }
+  h1 { font-size: var(--text-name); max-width: 18ch; }
+  .lede { margin: 0; max-width: 62ch; font-size: var(--text-lg); line-height: var(--leading-text); color: var(--color-graphite); }
+  .head-foot { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-5); padding-top: var(--space-5); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-4) var(--space-6); margin: 0; flex: 1 1 36rem; }
+  .facts dt { color: var(--color-graphite); }
+  .facts dd { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+  .btn { display: inline-flex; gap: var(--space-2); padding: var(--space-3) var(--space-5); border-radius: var(--radius-sm); font-family: var(--font-label); font-size: var(--text-sm); text-decoration: none; }
+  .btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
+  .btn-primary:hover { background: var(--color-ink); }
+  .tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+  .tags li { font-family: var(--font-label); font-size: var(--text-xs); padding: var(--space-1) var(--space-3); border: var(--stroke-hairline) solid var(--color-rule); border-radius: var(--radius-pill); color: var(--color-graphite); }
+
+  .band { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding-block: var(--space-8); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .band-head { display: flex; align-items: baseline; gap: var(--space-4); }
+  .num { color: var(--color-accent); }
+  h2 { font-size: var(--text-role); }
+  .band-wide { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
+  @media (min-width: 64rem) {
+    .band { grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); column-gap: var(--space-7); }
+    .band-head { flex-direction: column; gap: var(--space-2); }
+    .band-wide { grid-column: 1 / -1; }
+  }
+  .prose p, .prose { margin: 0; max-width: 64ch; line-height: var(--leading-text); }
+  .intro { color: var(--color-graphite); }
+
+  .decisions { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-6) var(--space-7); }
+  @media (min-width: 48rem) { .decisions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .decisions li { display: grid; gap: var(--space-2); align-content: start; }
+  .d-n { color: var(--color-accent); }
+  .decisions h3 { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .decisions p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+
+  .run { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .code { margin: 0; display: grid; gap: var(--space-2); }
+  .code figcaption { color: var(--color-accent); }
+  .code pre { margin: 0; overflow-x: auto; padding: var(--space-4) var(--space-5); background: var(--color-ink); color: var(--color-paper); border-radius: var(--radius-sm); font-size: var(--text-xs); line-height: 1.7; }
+  .note { margin: 0; max-width: 64ch; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+
+  .repo-band { margin-top: var(--space-8); background: var(--color-paper-deep); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .repo-inner { padding-block: var(--space-8); display: grid; gap: var(--space-4); }
+  .repo-inner .label { margin: 0; color: var(--color-graphite); }
+  .repo-link { font-family: var(--font-display); font-size: var(--text-role); color: var(--color-ink); text-decoration: none; overflow-wrap: anywhere; }
+  .repo-link:hover { color: var(--color-accent); }
+  .pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); font-family: var(--font-label); font-size: var(--text-sm); }
+  .pager a { color: var(--color-graphite); }
+</style>
