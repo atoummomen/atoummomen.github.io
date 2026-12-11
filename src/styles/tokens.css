@@ -12,14 +12,15 @@
   --color-graphite: #5b574e;   /* secondary text, annotations: 6.4:1 on paper */
   --color-rule: #d9d1c1;       /* decorative hairlines only, never meaningful */
   --color-line: #8a8273;       /* meaningful strokes (diagram edges): 3.4:1 on paper */
-  --color-accent: #a54a28;     /* the one accent: links, CTA, packet, focus. 5.6:1 on paper */
+  --color-accent: #994425;     /* the one accent: links, CTA, packet, focus. 5.8:1 on paper, ≥4.6:1 on every wash */
   --color-on-accent: #fbf8f2;
 
-  /* Pastel washes: fills only, each paired with a darker ink for its strokes. */
-  --wash-sand: #e9dcc3;  --wash-sand-ink: #9a8358;   /* Linux kernel / XDP */
-  --wash-sage: #d3dfca;  --wash-sage-ink: #6c8762;   /* namespaces / containers */
-  --wash-blue: #cfdce6;  --wash-blue-ink: #5d7c92;   /* overlay / VXLAN */
-  --wash-peach: #f1d8c6; --wash-peach-ink: #b06f4a;  /* agent / MCP */
+  /* Pastel washes: fills only, each paired with a darker ink for strokes and small text.
+     Every ink reaches ≥4.6:1 on paper and on all washes (WCAG AA for small text). */
+  --wash-sand: #e9dcc3;  --wash-sand-ink: #6d5c3e;   /* Linux kernel / XDP */
+  --wash-sage: #d3dfca;  --wash-sage-ink: #506448;   /* namespaces / containers */
+  --wash-blue: #cfdce6;  --wash-blue-ink: #486071;   /* overlay / VXLAN */
+  --wash-peach: #f1d8c6; --wash-peach-ink: #835337;  /* agent / MCP */
 
   /* Type.
      Newsreader (display): literary serif with an optical-size axis, sharp at headline sizes.

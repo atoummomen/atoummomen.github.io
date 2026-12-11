@@ -24,7 +24,7 @@ const decisions = [
   ['Route-aware pings', 'Before pinging, the server asks the kernel which route and gateway each public probe would take, then pings those gateways too, on the right interface.'],
   ['Bounded work', 'Ping counts are clamped to 1–10 with a 2-second reply wait, commands have timeouts, and Wi-Fi inspection reads cached scan data instead of triggering a rescan.'],
   ['Never block the client', 'Each tool runs in a worker thread, so one slow command does not hold up other MCP requests.'],
-  ['Honest output', 'Results carry notes instead of verdicts: resolver disagreement is named but flagged as often normal for CDNs, and ICMP loss alone is not reported as a service being down.'],
+  ['Honest output', 'Results carry notes rather than verdicts: when resolvers disagree, the result names them and notes that CDN or geo DNS often explains it. The documentation is explicit that ICMP loss alone cannot show a service is down.'],
 ];
 ---
 <Base title="NetDoctor-MCP · Mo'men Atoum" description="Read-only Linux network diagnostics over MCP stdio: reachability, DNS comparison and Wi-Fi health for an AI assistant.">

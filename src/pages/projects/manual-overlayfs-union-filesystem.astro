@@ -178,7 +178,7 @@ const decisions = [
         </div>
         <ul class="read">
           <li><strong>Each test file is in its own container's upperdir only.</strong> Neither container sees the other's write.</li>
-          <li><strong>The base image holds no test file.</strong> It is exactly the extracted root filesystem.</li>
+          <li><strong>The base image holds no test file.</strong> Its listing shows only the extracted root filesystem.</li>
           <li><strong>oldroot, root and run also appear in each upperdir.</strong> oldroot was created for pivot_root; root and run are directories that changed inside the container and were copied up. Copy-on-write, visible in the output.</li>
         </ul>
       </div>

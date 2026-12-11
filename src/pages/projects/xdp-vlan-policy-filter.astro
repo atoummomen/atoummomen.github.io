@@ -56,8 +56,7 @@ const runs = [
       <div class="band-head"><span class="label num">01</span><h2 id="s-problem">Problem</h2></div>
       <div class="band-body prose">
         <p>
-          Enforce a VLAN policy at the earliest point the kernel offers, before normal bridge
-          forwarding, and let an operator change that policy while traffic flows, without rebuilding
+          Enforce a VLAN policy with XDP, before normal bridge forwarding, and let an operator change that policy while traffic flows, without rebuilding
           the BPF program or detaching it from the interfaces.
         </p>
         <ol class="levels">

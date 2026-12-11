@@ -17,7 +17,7 @@ const nodes = [
       <title id="ul-t">Four nodes. Each has eth0, a DHCP management interface, and eth1, a static infrastructure interface on 192.168.56.0/24: compute1 .101, compute2 .102, compute3 .103, netnode .100. The infrastructure network carries VXLAN, east-west, iSCSI and control traffic. netnode also attaches an external NIC to br-ex.</title>
       {nodes.map((n) => {
         const w = n.name === 'netnode' ? 260 : 210;
-        const chips = n.name === 'netnode' ? [['eth0', 'mgmt · DHCP'], ['eth1', n.ip.replace('192.168.56', '…')], ['eth2', 'external']] : [['eth0', 'mgmt · DHCP'], ['eth1', n.ip.replace('192.168.56', '…')]];
+        const chips = n.name === 'netnode' ? [['eth0', 'mgmt · DHCP'], ['eth1', n.ip.replace('192.168.56', '')], ['eth2', 'external']] : [['eth0', 'mgmt · DHCP'], ['eth1', n.ip.replace('192.168.56', '')]];
         const cw = (w - 24 - (chips.length - 1) * 8) / chips.length;
         return (
           <g>

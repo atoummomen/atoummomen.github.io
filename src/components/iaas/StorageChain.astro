@@ -23,7 +23,7 @@ const steps = [
         <div class="rail" aria-hidden="true"><span class="dot">{i + 1}</span></div>
         <div class="body">
           <p class="label">{s.side === 'netnode' ? 'netnode · storage target' : 'compute node · initiator'}</p>
-          <h4>{s.t}</h4>
+          <h3>{s.t}</h3>
           <pre><code>{s.c}</code></pre>
           <p class="n">{s.n}</p>
         </div>
@@ -56,7 +56,7 @@ const steps = [
   .side-compute .dot { background: var(--wash-blue); border-color: var(--wash-blue-ink); }
   .body { padding-bottom: var(--space-6); display: grid; gap: var(--space-2); min-width: 0; }
   .body .label { margin: 0; color: var(--color-graphite); }
-  .body h4 { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .body h3 { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
   .body pre { margin: 0; overflow-x: auto; padding: var(--space-3) var(--space-4); background: var(--color-ink); color: var(--color-paper); border-radius: var(--radius-sm); font-family: var(--font-code); font-size: var(--text-xs); line-height: 1.6; }
   .n { margin: 0; font-size: var(--text-sm); color: var(--color-graphite); }
   .luns { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-5); background: var(--color-paper-deep); border-radius: var(--radius-sm); }

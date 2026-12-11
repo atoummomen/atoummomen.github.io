@@ -60,7 +60,7 @@ const checks = [
         <p>
           Containers are usually used as black boxes. This project opens one up: it implements and
           validates container isolation by hand, first as a manual walkthrough, then as a small
-          runtime engine that automates the same steps on one Linux host.
+          runtime engine that automates the isolation steps on one Linux host.
         </p>
       </div>
     </section>
@@ -83,8 +83,8 @@ const checks = [
       <div class="band-head"><span class="label num">03</span><h2 id="s-path">Follow a ping out</h2></div>
       <div class="band-body">
         <p class="prose intro">
-          Container, veth, br0, host IP stack, NAT, eth0, internet. The container never learns the
-          host's address; the host rewrites the packet on the way out and undoes it on the way back.
+          Container, veth, br0, host IP stack, NAT, eth0, internet. The container only ever uses its
+          private address; the host rewrites the packet on the way out and undoes it on the way back.
         </p>
       </div>
       <div class="band-wide"><PacketOut /></div>

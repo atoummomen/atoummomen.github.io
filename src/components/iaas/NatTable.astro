@@ -14,7 +14,7 @@
 
   <div class="grid">
     <section class="card">
-      <h4 class="label">qg-tap addresses</h4>
+      <h3 class="label">qg-tap addresses</h3>
       <ul class="addrs">
         <li><code>192.168.96.20/24</code><span>router's external address</span></li>
         <li class="fip"><code>192.168.96.21/24</code><span>floating IP</span></li>
@@ -22,7 +22,7 @@
     </section>
 
     <section class="card">
-      <h4 class="label">nat POSTROUTING <span class="hint">first match wins</span></h4>
+      <h3 class="label">nat POSTROUTING <span class="hint">first match wins</span></h3>
       <ol class="rules">
         <li class="fip new"><span class="pos">1</span><code>-o qg-tap -s 192.168.0.223/32 -j SNAT --to-source 192.168.96.21</code></li>
         <li><span class="pos" data-pos>1</span><code>-o qg-tap -j SNAT --to-source 192.168.96.20</code></li>
@@ -30,7 +30,7 @@
     </section>
 
     <section class="card">
-      <h4 class="label">nat PREROUTING</h4>
+      <h3 class="label">nat PREROUTING</h3>
       <ol class="rules">
         <li class="empty"><code>(no rules)</code></li>
         <li class="fip new"><span class="pos">1</span><code>-i qg-tap -d 192.168.96.21/32 -j DNAT --to-destination 192.168.0.223</code></li>
@@ -78,7 +78,7 @@
   .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   @media (min-width: 64rem) { .grid { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.3fr) minmax(0, 1.3fr); } }
   .card { padding: var(--space-4); background: var(--color-paper-deep); border-radius: var(--radius-sm); }
-  .card h4 { margin: 0 0 var(--space-3); font-weight: 500; color: var(--color-ink); }
+  .card h3 { margin: 0 0 var(--space-3); font-weight: 500; color: var(--color-ink); }
   .hint { color: var(--color-graphite); text-transform: none; letter-spacing: 0; margin-left: var(--space-2); }
   .addrs, .rules { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
   .addrs li { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); background: var(--color-paper); border-left: 3px solid var(--wash-sand-ink); }
