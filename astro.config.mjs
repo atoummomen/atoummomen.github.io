@@ -1,8 +1,9 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 
-// Static output is Astro's default; GitHub Pages `site`/`base` get set in the deploy step.
+// Served from the user site repo (atoummomen.github.io), so no `base` is needed.
 export default defineConfig({
+  site: 'https://atoummomen.github.io',
   // The site's CSS is a few KB: inlining it removes render-blocking requests.
   build: { inlineStylesheets: 'always' },
 });
