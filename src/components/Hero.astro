@@ -54,10 +54,15 @@ const chapters = [
   const section = document.querySelector<HTMLElement>('.hero')!;
   const canvas = section.querySelector('canvas')!;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // three.js is loaded on demand so the text paints before the 3D code downloads.
-  if (!reduce) {
+  const probe = document.createElement('canvas');
+  const webgl = !!(probe.getContext('webgl2') || probe.getContext('webgl'));
+  if (webgl && !reduce) {
+    // Switch to the tour layout right away, before three.js downloads, so the static
+    // list never flashes; turn transitions on only after the first frame.
+    section.classList.add('live');
+    requestAnimationFrame(() => requestAnimationFrame(() => section.classList.add('ready')));
     import('../scripts/scene').then(({ mountScene }) => {
-      if (mountScene(section, canvas)) section.classList.add('live');
+      if (!mountScene(section, canvas)) section.classList.remove('live', 'ready');
     });
   }
 </script>
@@ -158,8 +163,8 @@ const chapters = [
     padding: 0;
     opacity: 0;
     transform: translateY(var(--space-5));
-    transition: opacity 600ms var(--ease-out), transform 600ms var(--ease-out);
   }
+  .live.ready .chapter { transition: opacity 600ms var(--ease-out), transform 600ms var(--ease-out); }
   .live[data-chapter="1"] .chapter[data-i="1"],
   .live[data-chapter="2"] .chapter[data-i="2"],
   .live[data-chapter="3"] .chapter[data-i="3"],

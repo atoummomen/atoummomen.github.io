@@ -172,11 +172,14 @@ function openBook(k: Kit) {
 export function mountScene(section: HTMLElement, canvas: HTMLCanvasElement) {
   const small = innerWidth < 768;
 
+  // Probe first: three.js logs console errors when it cannot get a context.
+  const probe = document.createElement('canvas');
+  if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) return false; // no WebGL: the static layout stays
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   } catch {
-    return false; // no WebGL: the static layout stays
+    return false;
   }
   renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 2));
 

@@ -110,7 +110,9 @@
   [data-state="ok"] .mark { background: var(--wash-sage-ink); border-color: var(--wash-sage-ink); }
   [data-state="stop"] { border-left-color: var(--color-accent) !important; }
   [data-state="stop"] .mark { background: var(--color-accent); border-color: var(--color-accent); }
-  [data-state="skip"] { opacity: 0.55; }
+  /* Skipped steps step back without losing contrast: muted text, dashed edge, no opacity. */
+  [data-state="skip"] { background: transparent; border-left-style: dashed; }
+  [data-state="skip"] strong { color: var(--color-graphite); font-weight: 400; }
   .foot { margin: 0; font-size: var(--text-xs); color: var(--color-graphite); }
   .foot code { font-family: var(--font-code); }
 </style>

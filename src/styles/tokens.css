@@ -23,7 +23,7 @@
   --wash-peach: #f1d8c6; --wash-peach-ink: #835337;  /* agent / MCP */
 
   /* Type.
-     Newsreader (display): literary serif with an optical-size axis, sharp at headline sizes.
+     Newsreader (display): literary serif, loaded as its weight-axis variable font.
      Source Serif 4 (text): calm reading serif.
      Instrument Sans (labels): small caps-like section numbers, tags, diagram labels.
      All self-hosted via Fontsource, imported in layouts/Base.astro. */
