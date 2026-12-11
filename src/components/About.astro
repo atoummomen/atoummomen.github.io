@@ -3,9 +3,11 @@
   Home page About section, from facts the owner confirmed (Dec 2026): education,
   location, languages, internship, plus the projects and research on this site.
   Certifications are hidden until the owner adds them.
-  shortcut: the portrait is a monogram tile until the owner's photo arrives; swap the
-  .portrait contents for an <img> (with alt text) when it does.
+  The portrait is cropped to 4:5 from the owner's photo (src/assets/portrait.jpg);
+  Astro serves it as AVIF/WebP at three widths.
 */
+import { Picture } from 'astro:assets';
+import portrait from '../assets/portrait.jpg';
 const education = [
   { degree: 'MSc in ICT and Internet Engineering', where: 'University of Rome Tor Vergata, Italy', sub: 'Department of Electronic Engineering', when: 'September 2024 – present', note: 'Expected graduation February 2027' },
   { degree: 'BSc in Computer Science', where: 'The World Islamic Sciences and Education University, Jordan', sub: '', when: 'February 2019 – July 2023', note: '' },
@@ -60,10 +62,17 @@ const toolbox = [
         </p>
         <p class="based"><span class="label">Based in</span> Rome, Italy</p>
       </div>
-      <div class="portrait" aria-hidden="true">
-        <span class="mono">MA</span>
-        <span class="frame-note">Mo'men Atoum</span>
-      </div>
+      <figure class="portrait">
+        <Picture
+          src={portrait}
+          formats={['avif', 'webp']}
+          widths={[240, 480, 720]}
+          sizes="(min-width: 56rem) 15rem, 70vw"
+          alt="Portrait of Mo'men Atoum"
+          loading="lazy"
+          decoding="async"
+        />
+      </figure>
     </div>
 
     <div class="cv">
@@ -142,19 +151,16 @@ const toolbox = [
   .based { margin: 0; display: flex; align-items: baseline; gap: var(--space-3); font-size: var(--text-md); }
   .based .label { color: var(--color-graphite); }
   .portrait {
-    position: relative;
-    aspect-ratio: 4 / 5;
+    margin: 0;
     max-width: 15rem;
-    display: grid;
-    place-items: center;
-    background: var(--wash-sand);
+    aspect-ratio: 4 / 5;
+    background: var(--color-paper);
     border: var(--stroke-hairline) solid var(--color-ink);
     border-radius: var(--radius-sm);
     overflow: hidden;
   }
-  .portrait::before { content: ""; position: absolute; inset: var(--space-3); border: var(--stroke-hairline) solid var(--wash-sand-ink); border-radius: var(--radius-sm); }
-  .mono { font-family: var(--font-display); font-size: 5rem; letter-spacing: var(--tracking-display); color: var(--color-ink); }
-  .frame-note { position: absolute; bottom: var(--space-5); font-family: var(--font-label); font-size: var(--text-xs); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--wash-sand-ink); }
+  /* Multiply lets the photo's white backdrop take on the page's paper tone. */
+  .portrait :global(img) { display: block; width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; }
 
   .cv { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); padding-bottom: var(--space-8); }
   @media (min-width: 64rem) { .cv { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.9fr); } }
