@@ -18,7 +18,7 @@ const stations = [
 ];
 ---
 <div class="ping" data-ping data-phase="idle">
-  <div class="scroll-x">
+  <div class="scroll-x v-wide">
     <svg class="pathfig" viewBox="0 0 1020 200" role="img" aria-labelledby="ping-t">
       <title id="ping-t">A ping from the container at 10.10.0.2 to 8.8.8.8 passes the veth pair, bridge br0, host routing and the MASQUERADE rule, which rewrites its source to 192.168.56.111 before it leaves eth0.</title>
       <path class="track" d="M70 96 H950" />
@@ -34,6 +34,24 @@ const stations = [
       <text class="zone" x="370" y="186">on the host</text>
       <text class="zone" x="950" y="186" text-anchor="end">outside</text>
       <circle class="pkt" cx="70" cy="96" r="7" data-pkt />
+    </svg>
+  </div>
+  <div class="tall-box v-tall">
+    <svg class="pathfig pathfig-t" viewBox="0 0 380 500" role="img" aria-labelledby="ping-tt">
+      <title id="ping-tt">A ping from the container at 10.10.0.2 to 8.8.8.8 passes the veth pair, br0, host routing and MASQUERADE, which rewrites its source to 192.168.56.111 before it leaves eth0.</title>
+      <path class="track" d="M60 30 V470" />
+      <path class="track nat-mark" d="M34 330 H86" />
+      {stations.map((s, i) => { const y = 30 + (s.x - 70) * 0.5; return (
+        <g class={`st ${i === 4 ? 'st-nat' : ''} ${i === 0 ? 'st-ctr' : ''}`}>
+          <circle cx="60" cy={y} r={i === 4 ? 14 : 9} />
+          <text class="st-t" x="96" y={y - 2}>{s.t}</text>
+          <text class="st-s" x="96" y={y + 15}>{s.s}</text>
+        </g>
+      ); })}
+      <text class="zone" x="370" y="34" text-anchor="end">inside</text>
+      <text class="zone" x="370" y="184" text-anchor="end">on the host</text>
+      <text class="zone" x="370" y="474" text-anchor="end">outside</text>
+      <circle class="pkt" cx="60" cy="30" r="7" data-pkt data-v />
     </svg>
   </div>
 
@@ -58,7 +76,7 @@ const stations = [
 
 <script>
   for (const root of document.querySelectorAll<HTMLElement>('[data-ping]')) {
-    const pkt = root.querySelector<SVGCircleElement>('[data-pkt]')!;
+    const pkts = root.querySelectorAll<SVGCircleElement>('[data-pkt]');
     const $ = (sel: string) => root.querySelector<HTMLElement>(sel)!;
     const rule = (r: string | null) => root.querySelectorAll<HTMLElement>('[data-rule]').forEach((el) => el.classList.toggle('on', el.dataset.rule === r));
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -85,8 +103,12 @@ const stations = [
       };
     };
     const paint = (x: number, dir: 1 | -1) => {
-      pkt.setAttribute('cx', x.toFixed(1));
-      pkt.classList.toggle('back', dir === -1);
+      pkts.forEach((p) => {
+        // The phone drawing runs top to bottom: same path, x mapped onto y.
+        if ('v' in p.dataset) p.setAttribute('cy', (30 + (x - 70) * 0.5).toFixed(1));
+        else p.setAttribute('cx', x.toFixed(1));
+        p.classList.toggle('back', dir === -1);
+      });
       const s = state(x, dir);
       $('[data-dir]').textContent = s.label;
       $('[data-src]').textContent = s.src;
@@ -141,6 +163,7 @@ const stations = [
   .ping { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
   .pathfig { display: block; width: 100%; min-width: 46rem; height: auto; }
+  .pathfig.pathfig-t { min-width: 0; }
   .track { fill: none; stroke: var(--color-line); stroke-width: var(--stroke-diagram); }
   .nat-mark { stroke: var(--wash-sage-ink); stroke-dasharray: 3 4; }
   .st circle { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }

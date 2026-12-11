@@ -34,9 +34,9 @@ const steps = [
   <figure class="luns">
     <figcaption class="label">LUN map: one logical volume per persistent VM</figcaption>
     <div class="table-x">
-      <table>
+      <table class="stack">
         <thead><tr><th>LUN</th><th>logical volume</th><th>VM definition</th><th>runs on</th></tr></thead>
-        <tbody>{luns.map(([l, lv, vm, node]) => <tr><td class="num">{l}</td><td>/dev/cinder-volumes/{lv}</td><td>{vm}.xml</td><td>{node}</td></tr>)}</tbody>
+        <tbody>{luns.map(([l, lv, vm, node]) => <tr><th scope="row" class="num">LUN {l}</th><td data-label="volume">{lv}</td><td data-label="definition">{vm}.xml</td><td data-label="runs on">{node}</td></tr>)}</tbody>
       </table>
     </div>
     <p class="note">What persists on netnode: the filesystem, the installed OS and the VM's data, even if a compute node reboots. What may need redoing after a netnode reboot, unless made persistent: the target binding, the LUN exports and the initiator logins.</p>

@@ -36,7 +36,7 @@ const tools = {
     {Object.keys(tools).map((k, i) => <button type="button" data-pick={k} aria-pressed={i === 0 ? 'true' : 'false'}><code>{k}</code></button>)}
   </div>
 
-  <div class="scroll-x">
+  <div class="scroll-x v-wide">
     <svg viewBox="0 0 1100 420" role="img" aria-labelledby="nd-t">
       <title id="nd-t">An MCP client launches NetDoctor-MCP over stdio. The server exposes three read-only tools, each run in a worker thread. ping_hosts calls ip route and ping toward the network; dns_compare uses the OS resolver and, only when allowed, public resolvers over UDP/53; wifi_status reads /proc/net/wireless and calls iw and nmcli.</title>
 
@@ -73,6 +73,34 @@ const tools = {
       <path class="link dash" data-id="x-dns" d="M840 265 H900" />
       <g class="blk out" data-id="x-air"><rect x="1010" y="306" width="70" height="102" rx="8" /><text class="b-s" x="1045" y="352" text-anchor="middle">Wi-Fi</text><text class="b-s" x="1045" y="368" text-anchor="middle">AP</text></g>
       <text class="ro" x="455" y="402" text-anchor="middle">reads only · changes no network setting</text>
+    </svg>
+  </div>
+
+  <!-- Phones: client on top, server and tools, then system sources and the outside. -->
+  <div class="tall-box v-tall">
+    <svg viewBox="0 0 380 800" role="img" aria-labelledby="nd-tt">
+      <title id="nd-tt">An MCP client launches NetDoctor-MCP over stdio. Each of its three read-only tools uses its own system sources: ip and ping, the OS resolver and opt-in public DNS, or /proc/net/wireless, iw and nmcli.</title>
+      <g class="blk client"><rect x="20" y="16" width="340" height="60" rx="10" /><text class="b-t" x="190" y="44" text-anchor="middle">MCP client</text><text class="b-s" x="190" y="64" text-anchor="middle">e.g. Claude Code</text></g>
+      <path class="link" d="M190 76V104" /><text class="l-t" x="200" y="95">stdio · JSON-RPC</text>
+      <rect class="server" x="20" y="104" width="340" height="232" rx="12" />
+      <text class="s-t" x="36" y="134">NetDoctor-MCP</text>
+      <text class="b-s" x="36" y="152">runs as the user · worker threads</text>
+      {[['t-ping', 'ping_hosts', 166], ['t-dns', 'dns_compare', 222], ['t-wifi', 'wifi_status', 278]].map(([id, n, y]) => (
+        <g class="blk tool" data-id={id}><rect x="36" y={y as number} width="308" height="46" rx="8" /><text class="t-n" x="52" y={(y as number) + 28}>{n}</text><text class="b-s" x="328" y={(y as number) + 28} text-anchor="end">read-only</text></g>
+      ))}
+      <text class="b-s" x="20" y="366">system sources</text>
+      {[
+        ['k-ip', 'ip route get', 20, 376], ['k-ping', 'ping', 200, 376],
+        ['k-libc', 'OS resolver', 20, 428], ['k-dnspy', 'dnspython · opt-in', 200, 428],
+        ['k-proc', '/proc/net/wireless', 20, 480], ['k-iw', 'iw', 200, 480], ['k-nm', 'nmcli · cached', 200, 532],
+      ].map(([id, t, x, y]) => (
+        <g class="blk src" data-id={id}><rect x={x as number} y={y as number} width="160" height="42" rx="6" /><text class="b-t2" x={(x as number) + 12} y={(y as number) + 26}>{t}</text></g>
+      ))}
+      <text class="b-s" x="20" y="604">outside the machine</text>
+      <g class="blk out" data-id="x-net"><rect x="20" y="614" width="160" height="84" rx="8" /><text class="b-t2" x="32" y="638">gateways</text><text class="b-t2" x="32" y="660">1.1.1.1 · 8.8.8.8</text><text class="b-t2" x="32" y="680">9.9.9.9</text></g>
+      <g class="blk out" data-id="x-dns"><rect x="200" y="614" width="160" height="84" rx="8" /><text class="b-t2" x="212" y="638">Cloudflare</text><text class="b-t2" x="212" y="658">Google · Quad9</text><text class="b-s" x="212" y="682">only with query_public</text></g>
+      <g class="blk out" data-id="x-air"><rect x="20" y="708" width="340" height="40" rx="8" /><text class="b-t2" x="190" y="733" text-anchor="middle">Wi-Fi access point</text></g>
+      <text class="ro" x="190" y="782" text-anchor="middle">reads only · changes no network setting</text>
     </svg>
   </div>
 
@@ -119,7 +147,7 @@ const tools = {
   .pick button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }
 
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
-  svg { display: block; width: 100%; min-width: 48rem; height: auto; }
+  svg { display: block; width: 100%; height: auto; }
   .blk rect { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); transition: opacity var(--duration-fast); }
   .client rect { fill: var(--wash-blue); }
   .server { fill: var(--wash-peach); fill-opacity: 0.4; stroke: var(--wash-peach-ink); stroke-width: var(--stroke-diagram); }

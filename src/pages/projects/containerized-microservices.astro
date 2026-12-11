@@ -74,7 +74,7 @@ const limits = ['No real load balancing', 'No shared state between replicas', 'N
       <div class="band-body">
         <div class="rep">
           <figure class="fig">
-            <div class="scroll-x">
+            <div class="scroll-x v-wide">
               <svg viewBox="0 0 760 250" role="img" aria-labelledby="rep-t">
                 <title id="rep-t">The order service asks Docker DNS for the name inventory and may receive the addresses of both inventory1 and inventory2. Which one it uses depends on resolution and on the HTTP client reusing connections; nothing schedules the requests.</title>
                 <defs><marker id="rp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
@@ -87,6 +87,21 @@ const limits = ['No real load balancing', 'No shared state between replicas', 'N
                 <rect class="b inv" x="540" y="30" width="200" height="60" rx="8" /><text class="t2" x="640" y="56" text-anchor="middle">inventory1</text><text class="s" x="640" y="76" text-anchor="middle">own stock · own state</text>
                 <rect class="b inv" x="540" y="160" width="200" height="60" rx="8" /><text class="t2" x="640" y="186" text-anchor="middle">inventory2</text><text class="s" x="640" y="206" text-anchor="middle">own stock · own state</text>
                 <text class="q" x="470" y="128" text-anchor="middle">?</text>
+              </svg>
+            </div>
+            <div class="tall-box v-tall">
+              <svg viewBox="0 0 380 380" role="img" aria-labelledby="rep-tt">
+                <title id="rep-tt">order asks Docker DNS for the name inventory and may receive the addresses of both inventory1 and inventory2. Which one it uses depends on resolution and on the HTTP client reusing connections; nothing schedules the requests.</title>
+                <defs><marker id="rp-at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
+                <rect class="b ord" x="120" y="14" width="140" height="64" rx="8" /><text class="t" x="190" y="44" text-anchor="middle">order</text><text class="s" x="190" y="64" text-anchor="middle">requests client</text>
+                <path class="e" d="M190 78V128" marker-end="url(#rp-at)" />
+                <text class="s" x="200" y="108">"inventory"?</text>
+                <rect class="b dns" x="105" y="128" width="170" height="86" rx="8" /><text class="t" x="190" y="158" text-anchor="middle">Docker DNS</text><text class="c" x="190" y="180" text-anchor="middle">inventory →</text><text class="c" x="190" y="198" text-anchor="middle">[IP 1, IP 2]</text>
+                <path class="e dash" d="M160 214 C 160 250, 100 250, 100 290" marker-end="url(#rp-at)" />
+                <path class="e dash" d="M220 214 C 220 250, 280 250, 280 290" marker-end="url(#rp-at)" />
+                <text class="q" x="190" y="266" text-anchor="middle">?</text>
+                <rect class="b inv" x="14" y="290" width="172" height="64" rx="8" /><text class="t2" x="100" y="316" text-anchor="middle">inventory1</text><text class="s" x="100" y="336" text-anchor="middle">own stock · own state</text>
+                <rect class="b inv" x="194" y="290" width="172" height="64" rx="8" /><text class="t2" x="280" y="316" text-anchor="middle">inventory2</text><text class="s" x="280" y="336" text-anchor="middle">own stock · own state</text>
               </svg>
             </div>
           </figure>
@@ -195,6 +210,7 @@ const limits = ['No real load balancing', 'No shared state between replicas', 'N
   .fig { margin: 0; }
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
   svg { display: block; width: 100%; min-width: 36rem; height: auto; }
+  .tall-box svg { min-width: 0; }
   .b { stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
   .ord { fill: var(--wash-blue); }
   .dns { fill: var(--color-paper); stroke-dasharray: 4 3; }

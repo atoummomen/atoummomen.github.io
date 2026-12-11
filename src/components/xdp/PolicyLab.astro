@@ -12,7 +12,7 @@
 */
 ---
 <figure class="lab" data-lab>
-  <div class="scroll-x">
+  <div class="scroll-x v-wide">
   <svg class="topo" viewBox="0 0 1120 380" role="img" aria-labelledby="lab-title lab-desc">
     <title id="lab-title">Lab topology with XDP on both filter-switch ports</title>
     <desc id="lab-desc">node1 and node2 each carry VLAN 100 and VLAN 200 sub-interfaces. They connect to filter-switch, a Linux bridge br0 with XDP attached on eth1 and eth2. Frames are judged by XDP on ingress, before bridge forwarding.</desc>
@@ -62,6 +62,50 @@
     <text class="t-small t-dim" x="805" y="226" text-anchor="middle">← reply</text>
 
     <g data-packets></g>
+  </svg>
+  </div>
+
+  <!-- Phones: the same lab drawn top to bottom; packets move down (request) and up (reply). -->
+  <div class="tall-box v-tall">
+  <svg viewBox="0 0 380 1010" role="img" aria-labelledby="lab-title-t">
+    <title id="lab-title-t">Lab topology with XDP on both filter-switch ports: node1 above, filter-switch with XDP on eth1 and eth2 around bridge br0, node2 below.</title>
+    <rect class="host" x="20" y="16" width="340" height="150" rx="10" />
+    <text class="t-title" x="40" y="46">node1</text>
+    <rect class="chip v100" x="40" y="60" width="300" height="40" rx="6" />
+    <text class="t-code" x="54" y="78">eth1.100</text><text class="t-code t-dim" x="54" y="94">10.100.0.1/24</text>
+    <rect class="chip v200" x="40" y="108" width="300" height="40" rx="6" />
+    <text class="t-code" x="54" y="126">eth1.200</text><text class="t-code t-dim" x="54" y="142">10.200.0.1/24</text>
+    <circle class="port" cx="190" cy="174" r="6" /><text class="t-code t-dim" x="200" y="190">eth1</text>
+    <path class="wire" d="M190 180V232" />
+    <text class="t-small t-dim" x="150" y="212" text-anchor="end">request ↓</text>
+
+    <rect class="switch" x="20" y="232" width="340" height="560" rx="12" />
+    <text class="t-title" x="40" y="262">filter-switch</text>
+    <text class="t-small t-dim" x="40" y="282">enforcement point</text>
+    <circle class="port" cx="190" cy="232" r="6" />
+    <path class="wire" d="M190 238V300 M190 346V450 M190 506V610 M190 656V786" />
+    <rect class="gate" x="110" y="300" width="160" height="46" rx="6" />
+    <text class="t-gate" x="282" y="320">XDP</text><text class="t-code t-dim" x="282" y="338">eth1</text>
+    <rect class="bridge" x="110" y="450" width="160" height="56" rx="8" />
+    <text class="t-code" x="190" y="474" text-anchor="middle">br0</text>
+    <text class="t-small t-dim" x="190" y="494" text-anchor="middle">Linux bridge</text>
+    <rect class="gate" x="110" y="610" width="160" height="46" rx="6" />
+    <text class="t-gate" x="282" y="630">XDP</text><text class="t-code t-dim" x="282" y="648">eth2</text>
+    <text class="t-small t-dim" x="190" y="740" text-anchor="middle">XDP judges each frame on ingress,</text>
+    <text class="t-small t-dim" x="190" y="758" text-anchor="middle">before bridge forwarding</text>
+    <circle class="port" cx="190" cy="792" r="6" />
+    <path class="wire" d="M190 798V834" />
+    <text class="t-small t-dim" x="232" y="822">reply ↑</text>
+
+    <rect class="host" x="20" y="840" width="340" height="150" rx="10" />
+    <circle class="port" cx="190" cy="840" r="6" />
+    <text class="t-title" x="40" y="872">node2</text>
+    <rect class="chip v100" x="40" y="886" width="300" height="40" rx="6" />
+    <text class="t-code" x="54" y="904">eth1.100</text><text class="t-code t-dim" x="54" y="920">10.100.0.2/24</text>
+    <rect class="chip v200" x="40" y="934" width="300" height="40" rx="6" />
+    <text class="t-code" x="54" y="952">eth1.200</text><text class="t-code t-dim" x="54" y="968">10.200.0.2/24</text>
+
+    <g data-packets data-orient="v"></g>
   </svg>
   </div>
 
@@ -127,7 +171,7 @@
 <script>
   const NS = 'http://www.w3.org/2000/svg';
   for (const lab of document.querySelectorAll<HTMLElement>('[data-lab]')) {
-    const layer = lab.querySelector('[data-packets]')!;
+    const layers = [...lab.querySelectorAll<SVGGElement>('[data-packets]')];
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     // Lab state. Dynamic mode starts as the validation script leaves it: VLAN 200 blocked.
@@ -193,42 +237,53 @@
     render();
 
     // ---- Packets ----
-    type Pkt = { el: SVGGElement; vlan: number | null; dir: 1 | -1; x: number; judged: boolean; dropping: number };
+    // Each packet is drawn in both drawings. Positions are kept on the wide drawing's x axis;
+    // the portrait drawing maps x to y through the same landmarks (node1 port, both gates, node2 port).
+    type Pkt = { els: SVGGElement[]; vlan: number | null; dir: 1 | -1; x: number; judged: boolean; dropping: number };
     const lane = (dir: 1 | -1) => (dir === 1 ? 192 : 208);
     const gateX = (dir: 1 | -1) => (dir === 1 ? 415 : 705);
+    const X = [256, 415, 705, 864], Y = [186, 323, 633, 834];
+    const toY = (x: number) => { let i = 0; while (i < X.length - 2 && x > X[i + 1]) i++; return Y[i] + ((Y[i + 1] - Y[i]) * (x - X[i])) / (X[i + 1] - X[i]); };
+    const place = (els: SVGGElement[], x: number, dir: 1 | -1) => els.forEach((g) => g.setAttribute('transform',
+      (g.parentNode as Element).getAttribute('data-orient') === 'v' ? `translate(${dir === 1 ? 175 : 205} ${toY(x).toFixed(1)})` : `translate(${x.toFixed(1)} ${lane(dir)})`));
     const cls = (vlan: number | null) => (vlan === 100 ? 'p100' : vlan === 200 ? 'p200' : 'pun');
     const make = (vlan: number | null, dir: 1 | -1, x: number) => {
-      const g = document.createElementNS(NS, 'g') as SVGGElement;
-      const c = document.createElementNS(NS, 'circle');
-      c.setAttribute('r', '6.5');
-      c.setAttribute('class', `pkt ${cls(vlan)}`);
-      g.appendChild(c);
-      g.setAttribute('transform', `translate(${x} ${lane(dir)})`);
-      layer.appendChild(g);
-      return g;
+      const els = layers.map((layer) => {
+        const g = document.createElementNS(NS, 'g') as SVGGElement;
+        const c = document.createElementNS(NS, 'circle');
+        c.setAttribute('r', '6.5');
+        c.setAttribute('class', `pkt ${cls(vlan)}`);
+        g.appendChild(c);
+        layer.appendChild(g);
+        return g;
+      });
+      place(els, x, dir);
+      return els;
     };
-    const dropMark = (g: SVGGElement) => {
+    const dropMark = (els: SVGGElement[]) => els.forEach((g) => {
+      g.querySelector('circle')!.classList.add('dropped');
       const t = document.createElementNS(NS, 'text');
       t.setAttribute('class', 'xmark');
       t.setAttribute('x', '0'); t.setAttribute('y', '-14'); t.setAttribute('text-anchor', 'middle');
       t.textContent = '×';
       g.appendChild(t);
-    };
+    });
+    const removeAll = (els: SVGGElement[]) => els.forEach((g) => g.remove());
 
     // Reduced motion: a still picture of the current policy, one frame of each kind at its fate.
     const refreshStill = () => {
       if (!reduce) return;
-      layer.replaceChildren();
+      layers.forEach((l) => l.replaceChildren());
       ([[100, 1], [200, 1], [null, 1]] as [number | null, 1][]).forEach(([vlan], i) => {
         const ok = decide(vlan);
-        const g = make(vlan, 1, ok ? 600 + i * 40 : 415);
-        if (!ok) { g.querySelector('circle')!.classList.add('dropped'); dropMark(g); }
+        const els = make(vlan, 1, ok ? 520 + i * 50 : 415);
+        if (!ok) dropMark(els);
       });
     };
     if (reduce) { refreshStill(); continue; }
 
     const pkts: Pkt[] = [];
-    const spawn = (vlan: number | null, dir: 1 | -1) => pkts.push({ el: make(vlan, dir, dir === 1 ? 256 : 864), vlan, dir, x: dir === 1 ? 256 : 864, judged: false, dropping: 0 });
+    const spawn = (vlan: number | null, dir: 1 | -1) => pkts.push({ els: make(vlan, dir, dir === 1 ? 256 : 864), vlan, dir, x: dir === 1 ? 256 : 864, judged: false, dropping: 0 });
     const schedule: [number | null, number, number][] = [[100, 1.6, 0], [200, 1.6, 0.8], [null, 6.5, 3.2]]; // [vlan, every s, offset s]
     let last = 0, clock = 0, running = false;
     const step = (t: number) => {
@@ -242,8 +297,8 @@
         const p = pkts[i];
         if (p.dropping) {
           p.dropping -= dt;
-          p.el.style.opacity = String(Math.max(0, p.dropping / 0.7));
-          if (p.dropping <= 0) { p.el.remove(); pkts.splice(i, 1); }
+          p.els.forEach((g) => (g.style.opacity = String(Math.max(0, p.dropping / 0.7))));
+          if (p.dropping <= 0) { removeAll(p.els); pkts.splice(i, 1); }
           continue;
         }
         p.x += p.dir * 170 * dt;
@@ -252,12 +307,12 @@
           const key = p.vlan === null ? '4096' : String(p.vlan);
           counters[key].seen++;
           if (decide(p.vlan)) counters[key].pass++;
-          else { counters[key].drop++; p.x = gateX(p.dir); p.dropping = 0.7; p.el.querySelector('circle')!.classList.add('dropped'); dropMark(p.el); }
+          else { counters[key].drop++; p.x = gateX(p.dir); p.dropping = 0.7; dropMark(p.els); }
           renderCounters();
         }
-        p.el.setAttribute('transform', `translate(${p.x.toFixed(1)} ${lane(p.dir)})`);
-        if (p.dir === 1 && p.x >= 864 && !p.dropping) { p.el.remove(); pkts.splice(i, 1); spawn(p.vlan, -1); } // node2 answers
-        else if (p.dir === -1 && p.x <= 256) { p.el.remove(); pkts.splice(i, 1); }
+        place(p.els, p.x, p.dir);
+        if (p.dir === 1 && p.x >= 864 && !p.dropping) { removeAll(p.els); pkts.splice(i, 1); spawn(p.vlan, -1); } // node2 answers
+        else if (p.dir === -1 && p.x <= 256) { removeAll(p.els); pkts.splice(i, 1); }
       }
       if (running) requestAnimationFrame(step);
     };
@@ -272,7 +327,7 @@
   .lab { margin: 0; display: grid; gap: var(--space-5); }
   /* Phones: the diagram keeps a readable size and scrolls sideways inside its frame. */
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); }
-  .topo { display: block; width: 100%; min-width: 46rem; height: auto; background: var(--color-paper-deep); }
+  .topo { display: block; width: 100%; height: auto; background: var(--color-paper-deep); }
 
   .host { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
   .switch { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
@@ -289,12 +344,12 @@
   .t-dim { fill: var(--color-graphite); }
   .t-gate { font-family: var(--font-label); font-size: 12px; letter-spacing: var(--tracking-label); fill: var(--wash-sage-ink); }
 
-  .topo :global(.pkt) { stroke: var(--color-paper); stroke-width: 2; }
-  .topo :global(.p100) { fill: var(--wash-blue-ink); }
-  .topo :global(.p200) { fill: var(--wash-peach-ink); }
-  .topo :global(.pun) { fill: var(--color-paper); stroke: var(--color-graphite); stroke-width: 1.5; }
-  .topo :global(.dropped) { fill: var(--color-paper); stroke: var(--color-accent); stroke-width: 1.5; }
-  .topo :global(.xmark) { font-family: var(--font-label); font-size: 18px; fill: var(--color-accent); }
+  .lab :global(.pkt) { stroke: var(--color-paper); stroke-width: 2; }
+  .lab :global(.p100) { fill: var(--wash-blue-ink); }
+  .lab :global(.p200) { fill: var(--wash-peach-ink); }
+  .lab :global(.pun) { fill: var(--color-paper); stroke: var(--color-graphite); stroke-width: 1.5; }
+  .lab :global(.dropped) { fill: var(--color-paper); stroke: var(--color-accent); stroke-width: 1.5; }
+  .lab :global(.xmark) { font-family: var(--font-label); font-size: 18px; fill: var(--color-accent); }
 
   .legend { display: flex; flex-wrap: wrap; gap: var(--space-5); margin: 0; padding: 0; list-style: none; font-family: var(--font-label); font-size: var(--text-xs); color: var(--color-graphite); }
   .legend li { display: inline-flex; align-items: center; gap: var(--space-2); }

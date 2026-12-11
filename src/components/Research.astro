@@ -75,7 +75,7 @@ const paper = {
 
         <figure class="fig">
           <figcaption class="label">How an experiment is framed</figcaption>
-          <div class="scroll-x">
+          <div class="scroll-x v-wide">
             <svg viewBox="0 0 1000 300" role="img" aria-labelledby="th-t">
               <title id="th-t">An operator request goes to an LLM agent, which acts on a controlled network through one of the interaction interfaces being compared. Existing services depend on the same shared resources the agent changes. Afterwards, automated verification checks the network state and reports two separate outcomes: was the task completed, and were existing services preserved.</title>
               <defs><marker id="th-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
@@ -101,6 +101,31 @@ const paper = {
               <path class="a" d="M920 130 C 940 130, 940 70, 960 70 M920 170 C 940 170, 940 230, 960 230" />
               <text class="o" x="990" y="64" text-anchor="end">task completed?</text>
               <text class="o" x="990" y="246" text-anchor="end">services preserved?</text>
+            </svg>
+          </div>
+          <div class="tall-box v-tall">
+            <svg viewBox="0 0 380 700" role="img" aria-labelledby="th-tt">
+              <title id="th-tt">An operator request goes to an LLM agent, which acts through one of the interfaces being compared on a controlled network where services depend on shared resources. Automated verification then reports two separate outcomes.</title>
+              <defs><marker id="th-at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
+              <rect class="b" x="90" y="16" width="200" height="56" rx="8" /><text class="t" x="190" y="40" text-anchor="middle">operator</text><text class="s" x="190" y="60" text-anchor="middle">request</text>
+              <path class="a" d="M190 72V100" marker-end="url(#th-at)" />
+              <rect class="b agent" x="90" y="102" width="200" height="56" rx="8" /><text class="t" x="190" y="126" text-anchor="middle">LLM agent</text><text class="s" x="190" y="146" text-anchor="middle">autonomous</text>
+              {[0, 1, 2].map((i) => <path class="a thin" d={`M190 158 C 190 172, ${70 + i * 120} 170, ${70 + i * 120} 186`} />)}
+              {[0, 1, 2].map((i) => <g><rect class="b iface" x={20 + i * 120} y="186" width="100" height="30" rx="15" /><text class="s" x={70 + i * 120} y="206" text-anchor="middle">{['interface A', 'interface B', '…'][i]}</text></g>)}
+              {[0, 1, 2].map((i) => <path class="a thin" d={`M${70 + i * 120} 216 C ${70 + i * 120} 232, 190 230, 190 246`} />)}
+              <rect class="net" x="20" y="246" width="340" height="210" rx="12" />
+              <text class="t" x="190" y="274" text-anchor="middle">controlled network</text>
+              <rect class="b svc" x="50" y="294" width="120" height="40" rx="6" /><text class="s" x="110" y="319" text-anchor="middle">service</text>
+              <rect class="b svc" x="210" y="294" width="120" height="40" rx="6" /><text class="s" x="270" y="319" text-anchor="middle">service</text>
+              <path class="dep" d="M110 334V370M270 334V370" />
+              <rect class="b shared" x="70" y="370" width="240" height="44" rx="6" /><text class="s" x="190" y="397" text-anchor="middle">shared resources</text>
+              <text class="s dim" x="190" y="440" text-anchor="middle">services depend on what the agent changes</text>
+              <path class="a" d="M190 456V484" marker-end="url(#th-at)" />
+              <rect class="b verify" x="90" y="486" width="200" height="60" rx="8" /><text class="t" x="190" y="512" text-anchor="middle">automated</text><text class="t" x="190" y="532" text-anchor="middle">verification</text>
+              <path class="a" d="M150 546 C 150 570, 100 570, 100 596 M230 546 C 230 570, 280 570, 280 596" />
+              <rect class="b" x="20" y="598" width="160" height="56" rx="8" /><text class="o" x="100" y="631" text-anchor="middle">task completed?</text>
+              <rect class="b" x="200" y="598" width="160" height="56" rx="8" /><text class="o" x="280" y="631" text-anchor="middle">services preserved?</text>
+              <text class="s dim" x="190" y="684" text-anchor="middle">two outcomes, scored separately</text>
             </svg>
           </div>
         </figure>
@@ -189,7 +214,7 @@ const paper = {
   .fig, .matrix-fig { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
   .fig figcaption, .matrix-fig figcaption { color: var(--color-ink); }
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
-  svg { display: block; width: 100%; min-width: 46rem; height: auto; }
+  svg { display: block; width: 100%; height: auto; }
   .b { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
   .agent { fill: var(--wash-peach); }
   .iface { fill: var(--color-paper-deep); }

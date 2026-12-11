@@ -25,7 +25,7 @@ const conf = [
 ];
 ---
 <figure class="fig">
-  <div class="scroll-x">
+  <div class="scroll-x v-wide">
     <svg viewBox="0 0 1000 450" role="img" aria-labelledby="dh-t">
       <title id="dh-t">DHCP across the overlay: tc1red broadcasts a discover on VLAN 50; compute1's br-tun sends it as VNI 100 over the tunnels; netnode maps it back to VLAN 50 where dnsmasq in qd-vnetred answers with an address between .200 and .254, router 192.168.0.1 and DNS 8.8.8.8; request and acknowledgement follow the same way.</title>
       <defs><marker id="dh-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
@@ -49,12 +49,21 @@ const conf = [
       })}
     </svg>
   </div>
+  <ol class="seq v-tall" aria-label="DHCP exchange, step by step">
+    {msgs.map((m) => (
+      <li class={m.back ? 'back' : m.flood ? 'flood' : ''}>
+        <span class="who">{lanes[m.a].t} → {lanes[m.b].t}</span>
+        <strong>{m.t}</strong>
+        <span>{m.s}</span>
+      </li>
+    ))}
+  </ol>
   <div class="conf">
     <p class="label">dnsmasq, per tenant</p>
     <div class="table-x">
-      <table>
+      <table class="stack">
         <thead><tr><th>tenant</th><th>namespace</th><th>range</th><th>gateway (option 3)</th><th>DNS (option 6)</th><th>lease max</th></tr></thead>
-        <tbody>{conf.map(([t, ns, r, gw]) => <tr><th scope="row"><span class={`dot d-${t}`}></span>{t}</th><td>{ns}</td><td>{r}</td><td>{gw}</td><td>8.8.8.8</td><td>55</td></tr>)}</tbody>
+        <tbody>{conf.map(([t, ns, r, gw]) => <tr><th scope="row"><span class={`dot d-${t}`}></span>{t}</th><td data-label="namespace">{ns}</td><td data-label="range">{r}</td><td data-label="gateway">{gw}</td><td data-label="DNS">8.8.8.8</td><td data-label="lease max">55</td></tr>)}</tbody>
       </table>
     </div>
   </div>
@@ -63,7 +72,15 @@ const conf = [
 <style>
   .fig { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
-  svg { display: block; width: 100%; min-width: 48rem; height: auto; }
+  svg { display: block; width: 100%; height: auto; }
+  .seq { margin: 0; padding: 0; list-style: none; counter-reset: s; }
+  .seq li { counter-increment: s; display: grid; gap: 2px; padding: var(--space-3) var(--space-4) var(--space-3) var(--space-7); position: relative; border-left: 3px solid var(--color-ink); background: var(--color-paper-deep); margin-bottom: var(--space-2); }
+  .seq li::before { content: counter(s); position: absolute; left: var(--space-3); top: var(--space-3); font-family: var(--font-label); font-size: var(--text-xs); color: var(--color-accent); }
+  .seq li.back { border-left-color: var(--color-accent); }
+  .seq li.flood { border-left-color: var(--wash-blue-ink); border-left-style: dashed; }
+  .seq .who { font-family: var(--font-label); font-size: var(--text-xs); color: var(--color-graphite); }
+  .seq strong { font-family: var(--font-code); font-weight: 400; font-size: var(--text-sm); }
+  .seq li > span:last-child { font-size: var(--text-sm); color: var(--color-graphite); }
   .hd { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
   .hd-vm { fill: var(--wash-peach); }
   .hd-ns { fill: var(--color-paper-deep); stroke-dasharray: 6 4; }

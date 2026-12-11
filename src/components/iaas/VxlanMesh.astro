@@ -16,9 +16,11 @@ const bytes = [
   { t: 'outer Ethernet', b: 14, k: 'outer' }, { t: 'outer IPv4', b: 20, k: 'outer', s: '192.168.56.x → .y' }, { t: 'UDP', b: 8, k: 'outer' },
   { t: 'VXLAN', b: 8, k: 'vx', s: 'VNI 100 / 200 / 300' }, { t: 'inner Ethernet frame', b: 64, k: 'inner', s: 'the tenant\'s original frame, untouched' },
 ];
+// Portrait mesh: the same square, tighter, with the key moved into the list below it.
+const tpos: Record<string, [number, number]> = { c1: [80, 60], c2: [300, 60], c3: [300, 300], nn: [80, 300] };
 ---
 <figure class="fig">
-  <div class="scroll-x">
+  <div class="scroll-x v-wide">
     <svg viewBox="0 0 1000 420" role="img" aria-labelledby="mesh-t">
       <title id="mesh-t">Full mesh of six VXLAN tunnels between compute1, compute2, compute3 and netnode. Each end has its own port: vxlan12 and vxlan21, vxlan13 and vxlan31, vxlan1n and vxlann1, vxlan23 and vxlan32, vxlan2n and vxlann2, vxlan3n and vxlann3. Every tunnel carries all three tenants, told apart by VNI.</title>
       {pairs.map(([a, b]) => {
@@ -51,6 +53,31 @@ const bytes = [
       </g>
     </svg>
   </div>
+  <div class="tall-box v-tall">
+    <svg viewBox="0 0 380 360" role="img" aria-labelledby="mesh-tt">
+      <title id="mesh-tt">Full mesh of six VXLAN tunnels between the four nodes, each end with its own port name.</title>
+      {pairs.map(([a, b]) => {
+        const A = tpos[a], B = tpos[b];
+        const la = along(A, B, 0.3), lb = along(A, B, 0.7);
+        return (
+          <g>
+            <line class="tun" x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} />
+            <g class="plabel"><rect x={la[0] - 30} y={la[1] - 10} width="60" height="19" rx="9.5" /><text x={la[0]} y={la[1] + 4} text-anchor="middle">{port(a, b)}</text></g>
+            <g class="plabel"><rect x={lb[0] - 30} y={lb[1] - 10} width="60" height="19" rx="9.5" /><text x={lb[0]} y={lb[1] + 4} text-anchor="middle">{port(b, a)}</text></g>
+          </g>
+        );
+      })}
+      {Object.entries(tpos).map(([k, [x, y]]) => (
+        <g class={`nd ${k === 'nn' ? 'nn' : ''}`}><rect x={x - 62} y={y - 26} width="124" height="52" rx="10" /><text class="nd-t" x={x} y={y - 3} text-anchor="middle">{names[k]}</text><text class="nd-s" x={x} y={y + 15} text-anchor="middle">…{ips[k]}</text></g>
+      ))}
+    </svg>
+  </div>
+  <ul class="key v-tall">
+    <li><span class="sw t-red"></span>red · VLAN 50 on br-int · VNI 100 (0x64) on the wire</li>
+    <li><span class="sw t-blue"></span>blue · VLAN 60 on br-int · VNI 200 (0xC8)</li>
+    <li><span class="sw t-green"></span>green · VLAN 70 on br-int · VNI 300 (0x12C)</li>
+    <li>key=flow: the br-tun flow, not the port, sets the VNI. 6 tunnels, 12 ports.</li>
+  </ul>
 
   <div class="encap">
     <p class="label">What a tunnel adds to every frame</p>
@@ -70,7 +97,12 @@ const bytes = [
 <style>
   .fig { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
-  svg { display: block; width: 100%; min-width: 46rem; height: auto; }
+  svg { display: block; width: 100%; height: auto; }
+  .key { margin: 0; padding: 0; list-style: none; gap: var(--space-2); font-size: var(--text-sm); color: var(--color-graphite); }
+  .key li { display: flex; gap: var(--space-2); align-items: center; }
+  .key .sw { flex: none; width: 1rem; height: 1rem; border: var(--stroke-hairline) solid var(--color-ink); border-radius: 3px; }
+  .key .t-red { background: var(--wash-peach); } .key .t-blue { background: var(--wash-blue); } .key .t-green { background: var(--wash-sage); }
+  @media (max-width: 47.99rem) { .key { display: grid !important; } .seg-s { display: none; } }
   .tun { stroke: var(--wash-blue-ink); stroke-width: 2; stroke-dasharray: 6 5; }
   .plabel rect { fill: var(--color-paper); stroke: var(--wash-blue-ink); stroke-width: var(--stroke-hairline); }
   .plabel text { font-family: var(--font-code); font-size: 11px; fill: var(--color-ink); }

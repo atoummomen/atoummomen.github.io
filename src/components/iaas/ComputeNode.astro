@@ -21,7 +21,7 @@ const notes = [
 ];
 ---
 <figure class="fig">
-  <div class="scroll-x">
+  <div class="scroll-x v-wide">
     <svg viewBox="0 0 1000 580" role="img" aria-labelledby="cn-t">
       <title id="cn-t">Inside compute1: three VMs (tc1red, tc1blue, tc1green) attach to br-int through libvirt portgroups tagged VLAN 50, 60 and 70. br-int connects to br-tun through the patch pair patch-tun and patch-int. br-tun holds the OpenFlow program and three VXLAN ports (vxlan12, vxlan13, vxlan1n) that leave through eth1, 192.168.56.101.</title>
       <rect class="host" x="20" y="20" width="960" height="540" rx="12" />
@@ -69,6 +69,46 @@ const notes = [
       ))}
     </svg>
   </div>
+  <div class="tall-box v-tall">
+    <svg viewBox="0 0 380 620" role="img" aria-labelledby="cn-tt">
+      <title id="cn-tt">Inside compute1, top to bottom: three VMs on libvirt portgroups tagged VLAN 50, 60 and 70; br-int; the patch pair; br-tun with its OpenFlow program; three VXLAN ports; eth1.</title>
+      <rect class="host" x="8" y="8" width="364" height="604" rx="12" />
+      <text class="h-t" x="22" y="38">compute1</text>
+      <text class="h-s" x="358" y="38" text-anchor="end">192.168.56.101</text>
+      {vms.map((v, i) => (
+        <g>
+          <path class="wire" d={`M72 ${90 + i * 76}H56`} />
+          <rect class={`vm t-${v.t}`} x="72" y={56 + i * 76} width="284" height="68" rx="8" />
+          <text class="v-t" x="86" y={78 + i * 76}>{v.n}</text>
+          <text class="v-s" x="344" y={78 + i * 76} text-anchor="end">1 vCPU · 256 MiB</text>
+          <text class="v-s" x="86" y={96 + i * 76}>qcow2 image · or LUN {v.lun} (-lv)</text>
+          <text class="pg" x="86" y={113 + i * 76}>{v.pg} · tag {v.vlan}</text>
+        </g>
+      ))}
+      <path class="wire" d="M56 90V290" />
+      <rect class="bridge" x="44" y="290" width="312" height="44" rx="8" />
+      <text class="b-t" x="58" y="318">br-int</text>
+      <circle class="port" cx="320" cy="334" r="6" /><text class="v-s" x="308" y="352" text-anchor="end">patch-tun</text>
+      <path class="wire patch" d="M320 340V384" />
+      <circle class="port" cx="320" cy="390" r="6" /><text class="v-s" x="308" y="378" text-anchor="end">patch-int</text>
+      <rect class="bridge tun" x="44" y="390" width="312" height="64" rx="8" />
+      <text class="b-t" x="58" y="416">br-tun</text>
+      <text class="v-s" x="58" y="438">drop by default · VLAN ⇄ VNI · learn()</text>
+      {tunnels.map(([pt, to], i) => (
+        <g>
+          <circle class="port vx" cx={96 + i * 100} cy="454" r="6" />
+          <text class="v-t2" x={96 + i * 100} y="478" text-anchor="middle">{pt}</text>
+          <text class="v-s" x={96 + i * 100} y="494" text-anchor="middle">{to.replace('to ', '→ ')}</text>
+          <path class="wire vxw" d={`M${96 + i * 100} 500 C ${96 + i * 100} 530, 190 525, 190 548`} />
+        </g>
+      ))}
+      <rect class="eth" x="100" y="548" width="180" height="40" rx="6" />
+      <text class="v-t2" x="190" y="573" text-anchor="middle">eth1 · underlay</text>
+      {[[1, 26, 90], [2, 26, 190], [3, 26, 312], [4, 346, 362], [5, 26, 422], [6, 26, 478]].map(([n, x, y]) => (
+        <g class="co"><circle cx={x} cy={y} r="10" /><text x={x} y={y + 4} text-anchor="middle">{n}</text></g>
+      ))}
+    </svg>
+  </div>
   <ol class="notes">
     {notes.map(([t, d], i) => <li><span class="n">{i + 1}</span><div><strong>{t}</strong><p>{d}</p></div></li>)}
   </ol>
@@ -77,7 +117,7 @@ const notes = [
 <style>
   .fig { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
-  svg { display: block; width: 100%; min-width: 48rem; height: auto; }
+  svg { display: block; width: 100%; height: auto; }
   .host { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
   .h-t { font-family: var(--font-display); font-size: 22px; fill: var(--color-ink); }
   .h-s { font-family: var(--font-code); font-size: 12px; fill: var(--color-graphite); }

@@ -30,14 +30,14 @@ const frames = [
     {frames.map((f, i) => <button type="button" data-frame={f.k} aria-pressed={i === 0 ? 'true' : 'false'}>{f.label}</button>)}
   </div>
   <div class="table-x">
-    <table>
+    <table class="stack">
       <thead><tr><th>priority</th><th>match</th><th>actions</th></tr></thead>
       <tbody>
         {rows.map((r) => (
           <tr data-row={r.id} class={r.learned ? 'learned' : ''}>
-            <td class="pri">{r.pri}</td>
-            <td><code>{r.match}</code>{r.note && <span class="rn">{r.note}</span>}</td>
-            <td><code>{r.act}</code></td>
+            <td class="pri" data-label="priority">{r.pri}</td>
+            <td data-label="match"><code>{r.match}</code>{r.note && <span class="rn">{r.note}</span>}</td>
+            <td data-label="actions"><code>{r.act}</code></td>
           </tr>
         ))}
       </tbody>
@@ -92,6 +92,7 @@ const frames = [
   tr.hit td { background: var(--wash-blue); }
   tr.hit td:first-child { border-left: 3px solid var(--color-accent); }
   tr.miss td, tr.miss code { color: var(--color-graphite); text-decoration: line-through; text-decoration-color: var(--color-line); }
+  @media (max-width: 47.99rem) { table.stack td { flex-direction: column; align-items: flex-start; text-align: left !important; } tr.hit, tr.learned { padding-inline: var(--space-3) !important; } }
   .why { margin: 0; min-height: 3.2em; max-width: 72ch; line-height: var(--leading-text); }
 
   .learn { margin: 0; display: grid; gap: var(--space-3); padding: var(--space-5); background: var(--color-paper-deep); border-radius: var(--radius-sm); }

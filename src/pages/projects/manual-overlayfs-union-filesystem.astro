@@ -69,7 +69,7 @@ const decisions = [
       <div class="band-body prose intro"><p>OverlayFS stacks directories and presents them as one tree. Lookups check the upper layer first and fall back to the lower one; writes only ever touch the upper layer.</p></div>
       <div class="band-wide">
         <figure class="fig">
-          <div class="scroll-x">
+          <div class="scroll-x v-wide">
             <svg viewBox="0 0 1000 400" role="img" aria-labelledby="ly-t">
               <title id="ly-t">The OverlayFS stack for one container: merged on top is the union the container sees as its root; below it upperdir, read-write, where every write lands; at the bottom lowerdir, the read-only base image. workdir sits beside upperdir for OverlayFS's internal use.</title>
               {[
@@ -95,6 +95,33 @@ const decisions = [
               <defs><marker id="ly-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
             </svg>
           </div>
+          <div class="tall-box v-tall">
+            <svg viewBox="0 0 380 500" role="img" aria-labelledby="ly-tt">
+              <title id="ly-tt">The OverlayFS stack for one container: merged on top, the union seen as its root; upperdir below, read-write, where every write lands; lowerdir at the bottom, the read-only base image. workdir sits beside upperdir.</title>
+              {[
+                { y: 30, cls: 'p-merged', t: 'merged', s: 'container1/merged · seen by the container as /', r: 'view' },
+                { y: 170, cls: 'p-upper', t: 'upperdir', s: 'container1/upperdir · every write lands here', r: 'read-write' },
+                { y: 310, cls: 'p-lower', t: 'lowerdir', s: 'base-image · extracted once, never modified', r: 'read-only' },
+              ].map((p) => (
+                <g>
+                  <path class={`plane ${p.cls}`} d={`M30 ${p.y + 30} L90 ${p.y} L290 ${p.y} L230 ${p.y + 30} Z`} />
+                  <path class={`edge ${p.cls}`} d={`M30 ${p.y + 30} V${p.y + 42} L230 ${p.y + 42} L290 ${p.y + 12} V${p.y} M230 ${p.y + 30} V${p.y + 42}`} />
+                  <text class="p-r" x="84" y={p.y + 20}>{p.r}</text>
+                  <text class="p-t" x="30" y={p.y + 72}>{p.t}</text>
+                  {p.s.split(' · ').map((line, i) => <text class="p-s" x="30" y={p.y + 92 + i * 16}>{line}</text>)}
+                </g>
+              ))}
+              <path class="arrow down" d="M318 80V164" marker-end="url(#ly-at)" />
+              <path class="arrow up" d="M348 304V222 M348 164V82" marker-end="url(#ly-at)" />
+              <rect class="work" x="222" y="236" width="70" height="34" rx="6" />
+              <text class="w-t" x="257" y="257" text-anchor="middle">workdir</text>
+              <path class="arrow down" d="M30 452H54" />
+              <text class="a-t" x="64" y="456">write: copy up, then change</text>
+              <path class="arrow up" d="M30 476H54" />
+              <text class="a-t" x="64" y="480">read: upper first, else lower</text>
+              <defs><marker id="ly-at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
+            </svg>
+          </div>
           <figcaption>workdir is OverlayFS's own scratch space, next to upperdir; the container never sees it.</figcaption>
         </figure>
       </div>
@@ -111,7 +138,7 @@ const decisions = [
       <div class="band-body prose intro"><p>The lab's actual layout. Each process lives in its own namespaces and sees its own merged root; underneath, both read the same base image.</p></div>
       <div class="band-wide">
         <figure class="fig">
-          <div class="scroll-x">
+          <div class="scroll-x v-wide">
             <svg viewBox="0 0 1000 430" role="img" aria-labelledby="two-t">
               <title id="two-t">Two processes, each in its own unshare namespace, see container1/merged and container2/merged as their roots. Each merged view combines the container's own upperdir (holding hello-from-container1.txt or hello-from-container2.txt) and workdir with the single shared base-image as lowerdir.</title>
               {[0, 1].map((c) => {
@@ -138,6 +165,37 @@ const decisions = [
               <text class="b-t" x="500" y="346" text-anchor="middle">base-image · the one shared lowerdir · read-only</text>
               <text class="p-s" x="500" y="368" text-anchor="middle">extracted once from rootfs.tar.xz · bin boot etc home lib sbin usr var …</text>
               <text class="p-s" x="500" y="414" text-anchor="middle">/home/ubuntu/OverlayFS-Union-Filesystem/</text>
+            </svg>
+          </div>
+          <div class="tall-box v-tall">
+            <svg viewBox="0 0 380 600" role="img" aria-labelledby="two-tt">
+              <title id="two-tt">Two processes, each in its own unshare namespace, see container1/merged and container2/merged as their roots. Each merged view combines the container's own upperdir and workdir with the single shared base-image as lowerdir.</title>
+              {[0, 1].map((c) => {
+                const y = 10 + c * 220;
+                return (
+                  <g>
+                    <rect class="ns" x="10" y={y} width="336" height="200" rx="12" />
+                    <text class="ns-t" x="26" y={y + 28}>container{c + 1}</text>
+                    <text class="p-s" x="26" y={y + 46}>process {c + 1} · unshare --mount --uts</text>
+                    <text class="p-s" x="26" y={y + 60}>--ipc --net --pid</text>
+                    <rect class="b b-merged" x="26" y={y + 72} width="304" height="50" rx="6" />
+                    <text class="b-t" x="40" y={y + 94}>merged</text>
+                    <text class="p-s" x="40" y={y + 111}>pivot_root target · the container's /</text>
+                    <rect class="b b-upper" x="26" y={y + 134} width="200" height="50" rx="6" />
+                    <text class="b-t" x="40" y={y + 156}>upperdir</text>
+                    <text class="p-s" x="40" y={y + 173}>hello-from-container{c + 1}.txt</text>
+                    <rect class="b b-work" x="234" y={y + 134} width="96" height="50" rx="6" />
+                    <text class="b-t" x="244" y={y + 156}>workdir</text>
+                    <text class="p-s" x="244" y={y + 173}>kernel only</text>
+                    <path class="link" d={`M116 ${y + 184}V${y + 193}H364V460`} />
+                  </g>
+                );
+              })}
+              <rect class="b b-lower" x="10" y="460" width="360" height="96" rx="8" />
+              <text class="b-t" x="190" y="486" text-anchor="middle">base-image · shared lowerdir</text>
+              <text class="p-s" x="190" y="504" text-anchor="middle">read-only · extracted once from rootfs.tar.xz</text>
+              <text class="p-s" x="190" y="522" text-anchor="middle">bin boot etc home lib sbin usr var …</text>
+              <text class="p-s" x="190" y="584" text-anchor="middle">/home/ubuntu/OverlayFS-Union-Filesystem/</text>
             </svg>
           </div>
         </figure>
@@ -240,6 +298,7 @@ const decisions = [
   .fig figcaption { font-size: var(--text-xs); color: var(--color-graphite); }
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
   svg { display: block; width: 100%; min-width: 46rem; height: auto; }
+  .tall-box svg { min-width: 0; }
   .plane { stroke: var(--color-ink); stroke-width: var(--stroke-diagram); stroke-linejoin: round; }
   .edge { fill: none; stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
   .p-merged { fill: var(--color-paper); }

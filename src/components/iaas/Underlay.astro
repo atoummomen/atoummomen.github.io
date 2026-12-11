@@ -12,7 +12,7 @@ const nodes = [
 ];
 ---
 <figure class="fig">
-  <div class="scroll-x">
+  <div class="scroll-x v-wide">
     <svg viewBox="0 0 1040 380" role="img" aria-labelledby="ul-t">
       <title id="ul-t">Four nodes. Each has eth0, a DHCP management interface, and eth1, a static infrastructure interface on 192.168.56.0/24: compute1 .101, compute2 .102, compute3 .103, netnode .100. The infrastructure network carries VXLAN, east-west, iSCSI and control traffic. netnode also attaches an external NIC to br-ex.</title>
       {nodes.map((n) => {
@@ -54,13 +54,40 @@ const nodes = [
       <text class="c-s" x="935" y="349" text-anchor="middle">via br-ex on netnode</text>
     </svg>
   </div>
+  <div class="tall-box v-tall">
+    <svg viewBox="0 0 380 560" role="img" aria-labelledby="ul-tt">
+      <title id="ul-tt">Four nodes, each with eth0 for management (DHCP) and eth1 on the static infrastructure network 192.168.56.0/24; netnode also has eth2 toward the external network.</title>
+      {nodes.map((n, i) => {
+        const x = 16 + (i % 2) * 180, y = 16 + Math.floor(i / 2) * 186;
+        const chips = n.name === 'netnode' ? [['eth0', 'mgmt · DHCP', 'nic'], ['eth1', n.ip, 'nic nic-infra'], ['eth2', 'external', 'nic nic-ext']] : [['eth0', 'mgmt · DHCP', 'nic'], ['eth1', n.ip, 'nic nic-infra']];
+        return (
+          <g>
+            <rect class="node" x={x} y={y} width="168" height="174" rx="10" />
+            <text class="n-t" x={x + 12} y={y + 26}>{n.name}</text>
+            <text class="n-s" x={x + 12} y={y + 44}>{n.role}</text>
+            {chips.map(([nic, sub, c], j) => (
+              <g><rect class={c} x={x + 10} y={y + 56 + j * 38} width="148" height="32" rx="5" /><text class="c-t" x={x + 20} y={y + 77 + j * 38}>{nic}</text><text class="c-s" x={x + 150} y={y + 77 + j * 38} text-anchor="end">{sub}</text></g>
+            ))}
+          </g>
+        );
+      })}
+      <rect class="infra" x="16" y="398" width="348" height="40" rx="6" />
+      <text class="i-t" x="28" y="416">infrastructure underlay · eth1</text>
+      <text class="c-s" x="28" y="431">192.168.56.0/24 · static · names from /etc/hosts</text>
+      {['VXLAN overlay', 'east-west traffic', 'iSCSI storage', 'control traffic'].map((t, i) => (
+        <g><rect class="carry" x={16 + (i % 2) * 178} y={448 + Math.floor(i / 2) * 36} width="170" height="28" rx="14" /><text class="c-s" x={101 + (i % 2) * 178} y={466 + Math.floor(i / 2) * 36} text-anchor="middle">{t}</text></g>
+      ))}
+      <rect class="ext-box" x="16" y="524" width="348" height="30" rx="6" />
+      <text class="c-s" x="190" y="544" text-anchor="middle">eth2 on netnode → br-ex → external network</text>
+    </svg>
+  </div>
   <figcaption>Two networks on every node. Management stays on eth0; everything the infrastructure itself does travels on the static eth1 network, with names fixed in /etc/hosts rather than resolved by DNS.</figcaption>
 </figure>
 
 <style>
   .fig { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
-  svg { display: block; width: 100%; min-width: 48rem; height: auto; }
+  svg { display: block; width: 100%; height: auto; }
   figcaption { font-size: var(--text-xs); color: var(--color-graphite); max-width: 75ch; }
   .node { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
   .n-t { font-family: var(--font-display); font-size: 20px; fill: var(--color-ink); }

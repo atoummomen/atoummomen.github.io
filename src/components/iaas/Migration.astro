@@ -24,7 +24,7 @@ const cases = {
     {Object.entries(cases).map(([k, c]) => <button type="button" data-pick={k} aria-pressed={k === 'live-lun' ? 'true' : 'false'}>{c.label}</button>)}
   </div>
 
-  <div class="scroll-x">
+  <div class="scroll-x v-wide">
     <svg viewBox="0 0 1000 300" role="img" aria-labelledby="mig-t">
       <title id="mig-t">Migrating a VM from compute1 to compute2. Depending on the case, the VM definition, the disk image and the running state cross the underlay; an iSCSI-backed disk stays on netnode and is reachable from both.</title>
       <defs><marker id="mig-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
@@ -55,6 +55,31 @@ const cases = {
       </g>
     </svg>
   </div>
+  <div class="tall-box v-tall">
+    <svg viewBox="0 0 380 560" role="img" aria-labelledby="mig-tt">
+      <title id="mig-tt">Migrating a VM from compute1 (top) to compute2 (bottom): the definition, the running state and, for local disks, the image cross the underlay; an iSCSI disk stays on netnode.</title>
+      <defs><marker id="mig-at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
+      <rect class="host" x="20" y="16" width="340" height="140" rx="10" />
+      <text class="h-t" x="36" y="44">compute1</text><text class="h-s" x="344" y="44" text-anchor="end">source · .101</text>
+      <rect class="vm" x="36" y="60" width="150" height="40" rx="6" /><text class="v" x="111" y="85" text-anchor="middle" data-vm>tc1red-lv</text>
+      <text class="run" x="196" y="85" data-run>running</text>
+      <g class="disk-local"><rect class="disk" x="36" y="110" width="200" height="32" rx="4" /><text class="s" x="136" y="131" text-anchor="middle">tc1red.img · qcow2</text></g>
+      {[['xml', 'definition', 90], ['state', 'state', 190], ['disk', 'disk image', 290]].map(([k, t, x]) => (
+        <g class={`mv mv-${k}`}><path d={`M${x} 166V284`} marker-end="url(#mig-at)" /><text class="m" x={(x as number) + 8} y="230">{t}</text></g>
+      ))}
+      <rect class="host" x="20" y="294" width="340" height="140" rx="10" />
+      <text class="h-t" x="36" y="322">compute2</text><text class="h-s" x="344" y="322" text-anchor="end">destination · .102</text>
+      <rect class="vm ghost" x="36" y="338" width="150" height="40" rx="6" /><text class="v" x="111" y="363" text-anchor="middle" data-vm2>tc1red-lv</text>
+      <text class="run" x="196" y="363" data-run2>running</text>
+      <g class="disk-local-dst"><rect class="disk ghost" x="36" y="388" width="200" height="32" rx="4" /><text class="s" x="136" y="409" text-anchor="middle">tc1red.img · copied</text></g>
+      <g class="lun">
+        <rect class="nn" x="60" y="470" width="260" height="56" rx="8" />
+        <text class="v" x="190" y="494" text-anchor="middle">netnode · LUN 1</text>
+        <text class="s" x="190" y="512" text-anchor="middle">stays put; both hosts reach it</text>
+        <path class="iscsi" d="M60 498 C 26 498, 10 300, 20 150 M320 498 C 350 498, 372 470, 360 434" />
+      </g>
+    </svg>
+  </div>
 
   <div class="detail">
     <p class="note" data-note aria-live="polite"></p>
@@ -71,11 +96,12 @@ const cases = {
       root.dataset.case = k;
       root.dataset.lun = String(c.vm.endsWith('-lv'));
       root.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pick === k)));
-      ['xml', 'state', 'disk'].forEach((m) => root.querySelector(`.mv-${m}`)!.classList.toggle('on', c.moves.includes(m)));
-      root.querySelector('[data-vm]')!.textContent = c.vm;
-      root.querySelector('[data-vm2]')!.textContent = c.vm;
-      root.querySelector('[data-run]')!.textContent = c.running ? 'running' : 'stopped';
-      root.querySelector('[data-run2]')!.textContent = c.running ? 'running' : 'defined, then started';
+      ['xml', 'state', 'disk'].forEach((m) => root.querySelectorAll(`.mv-${m}`).forEach((el) => el.classList.toggle('on', c.moves.includes(m))));
+      const set = (sel: string, v: string) => root.querySelectorAll(sel).forEach((el) => (el.textContent = v));
+      set('[data-vm]', c.vm);
+      set('[data-vm2]', c.vm);
+      set('[data-run]', c.running ? 'running' : 'stopped');
+      set('[data-run2]', c.running ? 'running' : 'defined, then started');
       root.querySelector('[data-note]')!.textContent = c.note;
       root.querySelector('[data-cmd]')!.textContent = c.cmd;
       (root.querySelector('[data-pre]') as HTMLElement).hidden = !c.cmd;
@@ -91,7 +117,7 @@ const cases = {
   .pick button { font-family: var(--font-label); font-size: var(--text-sm); padding: var(--space-2) var(--space-4); border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); background: transparent; color: var(--color-ink); cursor: pointer; }
   .pick button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
-  svg { display: block; width: 100%; min-width: 46rem; height: auto; }
+  svg { display: block; width: 100%; height: auto; }
   .host { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
   .h-t { font-family: var(--font-display); font-size: 20px; fill: var(--color-ink); }
   .h-s { font-family: var(--font-code); font-size: 11px; fill: var(--color-graphite); }

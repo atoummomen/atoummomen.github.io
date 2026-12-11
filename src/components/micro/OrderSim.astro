@@ -19,7 +19,7 @@
   </div>
   <p class="cmd"><code data-script>./scripts/run-core-stack.sh</code></p>
 
-  <div class="scroll-x">
+  <div class="scroll-x v-wide">
     <svg viewBox="0 0 1000 360" role="img" aria-labelledby="ms-t">
       <title id="ms-t">A client sends POST /order to the order container on port 8080. Inside the Docker network order-net, order calls inventory on port 5000 by name, resolved by Docker's DNS, and then notification on port 6000. In replicated mode two containers, inventory1 and inventory2, answer to the same name.</title>
       <defs><marker id="ms-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
@@ -54,6 +54,37 @@
       <g class="hub"><rect x="766" y="70" width="206" height="228" rx="10" /><text class="s" x="869" y="96" text-anchor="middle">images from Docker Hub</text>
         {['order-img:1.0', 'inventory-img:1.0', 'notification-img:1.0'].map((t, i) => <text class="c" x="869" y={130 + i * 40} text-anchor="middle">atoummomen/{t}</text>)}
         <text class="s" x="869" y="272" text-anchor="middle">python:3.8-slim + Flask</text>
+      </g>
+    </svg>
+  </div>
+  <div class="tall-box v-tall">
+    <svg viewBox="0 0 380 640" role="img" aria-labelledby="ms-tt">
+      <title id="ms-tt">A client sends POST /order to order on port 8080. Inside order-net, order calls inventory on port 5000 by name, resolved by Docker DNS, then notification on port 6000. In replicated mode inventory1 and inventory2 answer to the same name.</title>
+      <defs><marker id="ms-at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
+      <g class="n" data-id="client"><rect x="125" y="10" width="130" height="56" rx="8" /><text class="t" x="190" y="36" text-anchor="middle">client</text><text class="s" x="190" y="54" text-anchor="middle">curl on the host</text></g>
+      <rect class="net" x="10" y="96" width="360" height="390" rx="14" />
+      <path class="e" data-id="e-client" d="M190 66V148" marker-end="url(#ms-at)" />
+      <text class="p" x="198" y="88">:8080</text>
+      <text class="net-t" x="26" y="122">order-net</text>
+      <text class="s" x="26" y="140">bridge · DNS by name</text>
+      <g class="n svc order" data-id="order"><rect x="100" y="150" width="180" height="80" rx="10" /><text class="t" x="190" y="180" text-anchor="middle">order</text><text class="s" x="190" y="198" text-anchor="middle">Flask · :8080</text><text class="s" x="190" y="216" text-anchor="middle">coordinates the flow</text></g>
+      <path class="e" data-id="e-inv" d="M160 230 C 160 265, 106 265, 106 298" marker-end="url(#ms-at)" />
+      <text class="p" x="122" y="258" text-anchor="end">1 · /reserve</text>
+      <path class="e" data-id="e-not" d="M220 230 C 220 265, 279 265, 279 298" marker-end="url(#ms-at)" />
+      <text class="p" x="262" y="258">2 · /notify</text>
+      <g class="core-only">
+        <g class="n svc inv" data-id="inventory"><rect x="26" y="300" width="160" height="84" rx="10" /><text class="t" x="106" y="328" text-anchor="middle">inventory</text><text class="s" x="106" y="348" text-anchor="middle">:5000 · published</text><text class="st" x="106" y="370" text-anchor="middle" data-stock="inventory">stock 3</text></g>
+      </g>
+      <g class="rep-only">
+        <g class="n svc inv" data-id="inventory1"><rect x="26" y="300" width="160" height="56" rx="10" /><text class="t2" x="106" y="323" text-anchor="middle">inventory1</text><text class="st" x="106" y="343" text-anchor="middle" data-stock="inventory1">stock 3</text></g>
+        <g class="n svc inv" data-id="inventory2"><rect x="26" y="364" width="160" height="56" rx="10" /><text class="t2" x="106" y="387" text-anchor="middle">inventory2</text><text class="st" x="106" y="407" text-anchor="middle" data-stock="inventory2">stock 3</text></g>
+        <text class="s" x="30" y="436">alias: inventory</text>
+      </g>
+      <g class="dns"><rect x="26" y="446" width="160" height="26" rx="13" /><text class="s" x="106" y="464" text-anchor="middle" data-dns>inventory → 1 IP</text></g>
+      <g class="n svc not" data-id="notification"><rect x="204" y="300" width="150" height="72" rx="10" /><text class="t" x="279" y="330" text-anchor="middle">notification</text><text class="s" x="279" y="350" text-anchor="middle">:6000 · logs the event</text></g>
+      <g class="hub"><rect x="10" y="500" width="360" height="130" rx="10" /><text class="s" x="190" y="524" text-anchor="middle">images from Docker Hub</text>
+        {['order-img:1.0', 'inventory-img:1.0', 'notification-img:1.0'].map((t, i) => <text class="c" x="190" y={550 + i * 22} text-anchor="middle">atoummomen/{t}</text>)}
+        <text class="s" x="190" y="616" text-anchor="middle">python:3.8-slim + Flask</text>
       </g>
     </svg>
   </div>
@@ -93,8 +124,8 @@
       root.dataset.mode = mode;
       root.querySelectorAll<HTMLButtonElement>('[data-mode-btn]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.modeBtn === mode)));
       $('[data-script]').textContent = mode === 'core' ? './scripts/run-core-stack.sh' : './scripts/run-replicated-inventory.sh';
-      $('[data-dns]').textContent = mode === 'core' ? 'inventory → 1 IP' : 'inventory → 2 IPs';
-      Object.entries(stock).forEach(([k, v]) => { const el = root.querySelector(`[data-stock="${k}"]`); if (el) el.textContent = `stock ${v}`; });
+      root.querySelectorAll('[data-dns]').forEach((e) => (e.textContent = mode === 'core' ? 'inventory → 1 IP' : 'inventory → 2 IPs'));
+      Object.entries(stock).forEach(([k, v]) => { root.querySelectorAll(`[data-stock="${k}"]`).forEach((el) => (el.textContent = `stock ${v}`)); });
       $('[data-ok]').textContent = String(ok);
       $('[data-fail]').textContent = String(fail);
     };
@@ -161,6 +192,7 @@
 
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
   svg { display: block; width: 100%; min-width: 48rem; height: auto; }
+  .tall-box svg { min-width: 0; }
   .net { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); stroke-dasharray: 7 5; }
   .net-t { font-family: var(--font-code); font-size: 15px; fill: var(--color-ink); }
   .n rect { fill: var(--color-paper-deep); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); transition: stroke var(--duration-fast), stroke-width var(--duration-fast); }

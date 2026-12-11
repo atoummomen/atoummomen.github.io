@@ -122,9 +122,9 @@ const order = [
         <figure class="inv">
           <figcaption class="label">VM inventory · each name exists as a qcow2 definition and an iSCSI-backed -lv twin</figcaption>
           <div class="table-x">
-            <table>
+            <table class="stack">
               <thead><tr><th></th><th><span class="dot d-red"></span>red · VLAN 50</th><th><span class="dot d-blue"></span>blue · VLAN 60</th><th><span class="dot d-green"></span>green · VLAN 70</th></tr></thead>
-              <tbody>{inventory.map(([node, vms]) => <tr><th scope="row">{node}</th>{vms.map((v) => <td>{v ? <><code>{v}</code><span class="twin">{v}-lv</span></> : <span class="none">–</span>}</td>)}</tr>)}</tbody>
+              <tbody>{inventory.map(([node, vms]) => <tr><th scope="row">{node}</th>{vms.map((v, i) => <td data-label={['red', 'blue', 'green'][i]}>{v ? <span><code>{v}</code><span class="twin">{v}-lv</span></span> : <span class="none">–</span>}</td>)}</tr>)}</tbody>
             </table>
           </div>
         </figure>
@@ -163,11 +163,11 @@ const order = [
         <figure class="inv">
           <figcaption class="label">Tenant networks</figcaption>
           <div class="table-x">
-            <table>
+            <table class="stack">
               <thead><tr><th>tenant</th><th>VLAN on br-int</th><th>VNI on the wire</th><th>subnet</th><th>router port</th><th>DHCP</th></tr></thead>
               <tbody>
-                {tenants.map((t) => <tr><th scope="row"><span class={`dot d-${t.n}`}></span>{t.n}</th><td>{t.vlan}</td><td>{t.vni}</td><td>{t.net}</td><td>{t.gw}</td><td>{t.dhcp}</td></tr>)}
-                <tr><th scope="row"><span class="dot d-ext"></span>external</th><td>3</td><td>–</td><td>192.168.96.0/24</td><td>192.168.96.20</td><td>–</td></tr>
+                {tenants.map((t) => <tr><th scope="row"><span class={`dot d-${t.n}`}></span>{t.n}</th><td data-label="VLAN">{t.vlan}</td><td data-label="VNI">{t.vni}</td><td data-label="subnet">{t.net}</td><td data-label="router port">{t.gw}</td><td data-label="DHCP">{t.dhcp}</td></tr>)}
+                <tr><th scope="row"><span class="dot d-ext"></span>external</th><td data-label="VLAN">3</td><td data-label="VNI">–</td><td data-label="subnet">192.168.96.0/24</td><td data-label="router port">192.168.96.20</td><td data-label="DHCP">–</td></tr>
               </tbody>
             </table>
           </div>

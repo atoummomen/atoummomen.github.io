@@ -52,3 +52,29 @@ a { color: var(--color-accent); }
   z-index: 10;
 }
 .skip-link:focus { top: var(--space-4); }
+
+/*
+  Diagrams come in two drawings: .v-wide (landscape, desktop) and .v-tall (portrait,
+  redrawn for phones at a readable size). Exactly one is shown. !important because
+  component styles set display on their own svg elements.
+*/
+.v-tall { display: none !important; }
+@media (max-width: 47.99rem) {
+  .v-wide { display: none !important; }
+  .v-tall { display: block !important; }
+}
+.tall-box { border-radius: var(--radius-sm); background: var(--color-paper-deep); overflow: hidden; }
+.tall-box svg { display: block; width: 100%; height: auto; }
+
+/*
+  Tables that become cards on phones: add class "stack" to the table and
+  data-label to each cell. The header row is hidden; each cell shows its label.
+*/
+@media (max-width: 47.99rem) {
+  table.stack { min-width: 0 !important; }
+  table.stack thead { display: none; }
+  table.stack tr { display: block; padding: var(--space-3) 0; border-bottom: var(--stroke-hairline) solid var(--color-rule); }
+  table.stack th, table.stack td { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-1) 0 !important; border: 0 !important; text-align: right !important; white-space: normal !important; }
+  table.stack th[scope="row"] { justify-content: flex-start; font-size: var(--text-md); }
+  table.stack td::before { content: attr(data-label); font-family: var(--font-label); color: var(--color-graphite); text-align: left; }
+}

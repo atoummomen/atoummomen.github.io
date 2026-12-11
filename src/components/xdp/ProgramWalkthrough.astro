@@ -60,6 +60,38 @@ const edges: [string, string, number, number, string][] = [
   ['M720 377H790', '', 0, 0, '100'],
   ['M720 467H790', '', 0, 0, '200'],
 ];
+
+// Portrait (phone) layouts of the same two figures.
+const tallFields = laid.map((f, i) => ({ ...f, y: 24 + i * 50 }));
+const tallBox = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
+type TBox = { id: string; b: ReturnType<typeof tallBox>; lines: string[]; r: string; kind?: string };
+const tBoxes: TBox[] = [
+  { id: 'n1', b: tallBox(16, 20, 232, 56), lines: ['Ethernet header', 'within data_end?'], r: '100 200 un', kind: 'q' },
+  { id: 'n2', b: tallBox(16, 110, 232, 56), lines: ['EtherType 0x8100', 'or 0x88A8?'], r: '100 200 un', kind: 'q' },
+  { id: 'n3', b: tallBox(16, 200, 232, 56), lines: ['VLAN header', 'within data_end?'], r: '100 200', kind: 'q' },
+  { id: 'n4', b: tallBox(16, 290, 232, 56), lines: ['vid = TCI & 0x0FFF', 'seen_counter[vid]++'], r: '100 200' },
+  { id: 'n5', b: tallBox(16, 380, 232, 56), lines: ['lookup', 'vlan_policy[vid]'], r: '100 200', kind: 'q' },
+  { id: 't0', b: tallBox(270, 28, 100, 40), lines: ['XDP_PASS'], r: '', kind: 'end' },
+  { id: 'tu', b: tallBox(270, 112, 100, 52), lines: ['XDP_PASS', 'key 4096'], r: 'un', kind: 'end' },
+  { id: 't3', b: tallBox(270, 208, 100, 40), lines: ['XDP_PASS'], r: '', kind: 'end' },
+  { id: 'sp', b: tallBox(16, 500, 160, 46), lines: ['pass_counter[vid]++'], r: '100' },
+  { id: 'sd', b: tallBox(196, 500, 168, 46), lines: ['drop_counter[vid]++'], r: '200' },
+  { id: 'tp', b: tallBox(36, 590, 120, 42), lines: ['XDP_PASS'], r: '100', kind: 'end' },
+  { id: 'td', b: tallBox(220, 590, 120, 42), lines: ['XDP_DROP'], r: '200', kind: 'drop' },
+];
+const tEdges: [string, string, number, number, string][] = [
+  ['M132 76V110', 'yes', 140, 98, '100 200 un'],
+  ['M132 166V200', 'yes', 140, 188, '100 200'],
+  ['M132 256V290', 'yes', 140, 278, '100 200'],
+  ['M132 346V380', '', 0, 0, '100 200'],
+  ['M248 48H270', 'no', 252, 42, ''],
+  ['M248 138H270', 'no', 252, 132, 'un'],
+  ['M248 228H270', 'no', 252, 222, ''],
+  ['M100 436C 100 470, 96 470, 96 500', 'missing or 1', 16, 474, '100'],
+  ['M164 436C 164 470, 280 470, 280 500', '0 or other', 292, 474, '200'],
+  ['M96 546V590', '', 0, 0, '100'],
+  ['M280 546V590', '', 0, 0, '200'],
+];
 ---
 <div class="walk" data-walk data-sel="200">
   <div class="picker">
@@ -73,7 +105,7 @@ const edges: [string, string, number, number, string][] = [
   </div>
 
   <figure class="fig">
-    <div class="scroll-x">
+    <div class="scroll-x v-wide">
       <svg class="frame" viewBox="0 0 1000 300" role="img" aria-labelledby="frame-t">
         <title id="frame-t">802.1Q Ethernet frame: destination MAC, source MAC, TPID 0x8100, TCI, EtherType, payload. The TCI's lower 12 bits hold the VLAN ID.</title>
         {laid.map((f) => (
@@ -105,11 +137,41 @@ const edges: [string, string, number, number, string][] = [
         <text class="untag untag-sm" x="500" y="200" text-anchor="middle">Counted under key 4096, outside the VLAN ID range 0..4095, and passed.</text>
       </svg>
     </div>
+    <div class="tall-box v-tall">
+      <svg class="frame" viewBox="0 0 380 530" role="img" aria-labelledby="frame-tt">
+        <title id="frame-tt">802.1Q Ethernet frame, field by field, with the TCI's 16 bits below: 3 bits PCP, 1 bit DEI and the 12-bit VLAN ID.</title>
+        {tallFields.map((f, i) => (
+          <g class={`field f-${f.role}`}>
+            <text class="f-off" x="48" y={f.y + 16} text-anchor="end">{[0, 6, 12, 14, 16, 18][i]}</text>
+            <rect x="60" y={f.y} width="300" height="44" />
+            <text class="f-label" x="72" y={f.y + 18}>{f.label}</text>
+            <text class="f-val" x="72" y={f.y + 36} data-val={f.role}>{f.role === 'tci' ? examples['200'].hex : f.value}</text>
+          </g>
+        ))}
+        <g class="expand">
+          <path class="lead" d="M60 218 L46 330 M360 218 L334 330" />
+          <text class="f-label" x={46 + 1.5 * 36} y="342" text-anchor="middle">PCP</text>
+          <text class="f-label" x={46 + 3.5 * 36} y="342" text-anchor="middle">DEI</text>
+          <text class="f-label" x={46 + 6 * 36} y="342" text-anchor="middle">VID →</text>
+          {examples['200'].tci.map((b, i) => (
+            <g class={`bit ${i < 3 ? 'b-pcp' : i === 3 ? 'b-dei' : 'b-vid'}`}>
+              <rect x={46 + (i % 8) * 36} y={i < 8 ? 350 : 400} width="36" height="40" />
+              <text x={46 + (i % 8) * 36 + 18} y={(i < 8 ? 350 : 400) + 26} text-anchor="middle" data-bit={i}>{b}</text>
+            </g>
+          ))}
+          <text class="f-label" x="190" y="462" text-anchor="middle">VID continues: 12 bits in total</text>
+          <text class="result" x="190" y="500" text-anchor="middle" data-result>TCI &amp; 0x0FFF = 200</text>
+        </g>
+        <text class="untag" x="190" y="380" text-anchor="middle">No 802.1Q tag:</text>
+        <text class="untag" x="190" y="408" text-anchor="middle">the program never reads a TCI.</text>
+        <text class="untag untag-sm" x="190" y="440" text-anchor="middle">Counted under key 4096 and passed.</text>
+      </svg>
+    </div>
     <figcaption>The frame as the parser sees it. TPID and TCI exist only on tagged frames; PCP and DEI are drawn as 0 and ignored by the program.</figcaption>
   </figure>
 
   <figure class="fig">
-    <div class="scroll-x">
+    <div class="scroll-x v-wide">
       <svg class="path" viewBox="0 0 1000 520" role="img" aria-labelledby="path-t">
         <title id="path-t">Decision path of the dynamic XDP program: bounds checks, EtherType check, VLAN ID extraction, vlan_policy lookup, then pass or drop with the matching counter.</title>
         <defs>
@@ -133,6 +195,23 @@ const edges: [string, string, number, number, string][] = [
         ))}
       </svg>
     </div>
+    <div class="tall-box v-tall">
+      <svg class="path" viewBox="0 0 380 650" role="img" aria-labelledby="path-tt">
+        <title id="path-tt">Decision path of the dynamic XDP program, top to bottom: bounds checks, EtherType check, VLAN ID extraction, vlan_policy lookup, then pass or drop.</title>
+        <defs>
+          <marker id="arr-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="arrowhead" /></marker>
+        </defs>
+        {tEdges.map(([d, label, lx, ly, r]) => (
+          <g class="edge" data-r={r}><path d={d} marker-end="url(#arr-t)" />{label && <text x={lx} y={ly}>{label}</text>}</g>
+        ))}
+        {tBoxes.map((t) => (
+          <g class={`node ${t.kind ?? ''}`} data-r={t.r}>
+            <rect x={t.b.x} y={t.b.y} width={t.b.w} height={t.b.h} rx={t.kind === 'q' ? 26 : 6} />
+            {t.lines.map((l, i) => <text x={t.b.x + t.b.w / 2} y={t.b.y + (t.lines.length === 1 ? t.b.h / 2 + 5 : t.b.h / 2 - 4 + i * 17)} text-anchor="middle">{l}</text>)}
+          </g>
+        ))}
+      </svg>
+    </div>
     <figcaption>xdp_vlan_filter_dynamic, branch by branch. Every read of the packet is preceded by a bounds check against data_end, which the verifier requires.</figcaption>
   </figure>
 </div>
@@ -152,8 +231,8 @@ const edges: [string, string, number, number, string][] = [
       walk.querySelector('[data-pick-note]')!.textContent = notes[sel];
       if (sel !== 'un') {
         walk.querySelectorAll<SVGTextElement>('[data-bit]').forEach((t) => (t.textContent = tci[sel][Number(t.dataset.bit)]));
-        walk.querySelector('[data-val="tci"]')!.textContent = hex[sel];
-        walk.querySelector('[data-result]')!.textContent = `TCI & 0x0FFF = ${sel}`;
+        walk.querySelectorAll('[data-val="tci"]').forEach((el) => (el.textContent = hex[sel]));
+        walk.querySelectorAll('[data-result]').forEach((el) => (el.textContent = `TCI & 0x0FFF = ${sel}`));
       }
     };
     walk.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((b) => b.addEventListener('click', () => pick(b.dataset.pick!)));
@@ -174,9 +253,8 @@ const edges: [string, string, number, number, string][] = [
 
   .fig { margin: 0; display: grid; gap: var(--space-3); }
   .fig figcaption { font-size: var(--text-xs); color: var(--color-graphite); max-width: 70ch; }
-  /* Phones: the figures keep a readable size and scroll sideways inside their frame. */
   .scroll-x { overflow-x: auto; }
-  svg { display: block; width: 100%; height: auto; min-width: 46rem; }
+  svg { display: block; width: 100%; height: auto; }
 
   /* Frame anatomy */
   .field rect { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
@@ -214,6 +292,8 @@ const edges: [string, string, number, number, string][] = [
 
   /* The chosen route: full ink and accent strokes; everything else steps back. */
   .path .node, .path .edge { opacity: 0.4; }
+  .tall-box .node text { font-size: 13px; }
+  .tall-box .edge text { font-size: 12px; }
   [data-sel="100"] [data-r~="100"], [data-sel="200"] [data-r~="200"], [data-sel="un"] [data-r~="un"] { opacity: 1; }
   [data-sel="100"] .edge[data-r~="100"] path, [data-sel="200"] .edge[data-r~="200"] path, [data-sel="un"] .edge[data-r~="un"] path { stroke: var(--color-accent); stroke-width: 2; }
   [data-sel="100"] .node[data-r~="100"] rect, [data-sel="200"] .node[data-r~="200"] rect, [data-sel="un"] .node[data-r~="un"] rect { stroke: var(--color-ink); stroke-width: 1.5; }

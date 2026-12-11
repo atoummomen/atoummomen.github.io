@@ -70,6 +70,16 @@ const scenarios: Record<string, { label: string; note: string; hops: Hop[] }> = 
     ],
   },
 };
+
+// Portrait (phone) layout: the four nodes stacked, underlay as a bar on the right, tunnels as
+// arcs in the right gutter. Same data-id values as the wide drawing, so the tracer lights both.
+const tOy: Record<string, number> = { c1: 10, c2: 180, c3: 350, nn: 520 };
+const tTunY = (id: string) => tOy[id] + (id === 'nn' ? 157 : 131);
+const tArcs = arcs.map((a) => {
+  const [, x, y] = a.id.split('-');
+  const ya = tTunY(x), yb = tTunY(y), span = Math.abs(yb - ya);
+  return { id: a.id, d: `M300 ${ya} Q${318 + span / 8} ${(ya + yb) / 2} 300 ${yb}`, ly: (ya + yb) / 2, lx: 316 + span / 16, label: a.id };
+});
 ---
 <div class="tracer" data-tracer>
   <div class="pick" role="group" aria-label="Scenario">
@@ -79,7 +89,7 @@ const scenarios: Record<string, { label: string; note: string; hops: Hop[] }> = 
   </div>
   <p class="scn-note" data-scn-note></p>
 
-  <div class="scroll-x">
+  <div class="scroll-x v-wide">
     <svg class="topo" viewBox="0 0 1200 560" role="img" aria-labelledby="iaas-t">
       <title id="iaas-t">Three compute nodes and a network node. Each node has br-int and br-tun joined by a patch port; br-tun nodes are joined in a full mesh of VXLAN tunnels over the 192.168.56.0/24 underlay. netnode adds DHCP namespaces, the qr-vnet router namespace and br-ex toward the external network on VLAN 3.</title>
 
@@ -137,6 +147,49 @@ const scenarios: Record<string, { label: string; note: string; hops: Hop[] }> = 
           <text x={a.lx} y={a.ly} text-anchor="middle">{`vxlan${a.id.split('-')[1].slice(1)}${a.id.split('-')[2] === 'nn' ? 'n' : a.id.split('-')[2].slice(1)}`}</text>
         </g>
       ))}
+    </svg>
+  </div>
+
+  <div class="tall-box v-tall">
+    <svg class="topo-t" viewBox="0 0 380 790" role="img" aria-labelledby="iaas-tt">
+      <title id="iaas-tt">The four nodes stacked: each with VMs or namespaces, br-int and br-tun; the underlay on the right joins every br-tun, and VXLAN tunnels connect them. netnode adds the router, br-ex and the external network.</title>
+      <rect class="underlay" x="330" y="24" width="16" height="680" rx="4" />
+      <text class="u-t" transform="translate(342 300) rotate(90)">underlay · eth1</text>
+      {cols.map((c) => {
+        const oy = tOy[c.id], nn = c.id === 'nn', h = nn ? 186 : 160;
+        const bi = nn ? oy + 104 : oy + 78, bt = nn ? oy + 144 : oy + 118;
+        return (
+          <g>
+            <rect class="node" x="10" y={oy} width="300" height={h} rx="10" />
+            <text class="n-t" x="22" y={oy + 24}>{c.name}</text>
+            <text class="n-ip" x="298" y={oy + 24} text-anchor="end">{c.ip}</text>
+            {c.vms.map((vm, i) => (
+              <g>
+                <path class="wire" data-id={`l-${vm}`} d={`M${52 + i * 92} ${oy + 60}V${bi}`} />
+                <g class={`vm t-${tenant(vm)}`} data-id={`vm-${vm}`}><rect x={22 + i * 92} y={oy + 34} width="84" height="26" rx="5" /><text x={64 + i * 92} y={oy + 52} text-anchor="middle">{vm}</text></g>
+              </g>
+            ))}
+            {nn && <>
+              {['qd-vnetred', 'qd-vnetblue', 'qd-vnetgrn'].map((n, i) => (
+                <g class={`ns t-${['red', 'blue', 'green'][i]}`}><rect x={22 + i * 92} y={oy + 34} width="84" height="24" rx="4" /><text x={64 + i * 92} y={oy + 51} text-anchor="middle">{n}</text></g>
+              ))}
+              <g class="box router" data-id="qr"><rect x="22" y={oy + 66} width="276" height="28" rx="6" /><text class="b-s" x="160" y={oy + 85} text-anchor="middle">qr-vnet · router · SNAT to .96.20</text></g>
+              <path class="wire" data-id="l-qr" d={`M160 ${oy + 94}V${bi}`} />
+            </>}
+            <g class="box" data-id={`brint-${c.id}`}><rect x="22" y={bi} width="276" height="26" rx="6" /><text class="b-t" x="160" y={bi + 18} text-anchor="middle">br-int</text></g>
+            <path class="wire patch" data-id={`patch-${c.id}`} d={`M80 ${bi + 26}V${bt}`} />
+            <g class="box tun" data-id={`brtun-${c.id}`}><rect x="22" y={bt} width={nn ? 132 : 276} height="26" rx="6" /><text class="b-t" x={nn ? 88 : 160} y={bt + 18} text-anchor="middle">br-tun</text></g>
+            <path class="wire" data-id={`up-${c.id}`} d={`M${nn ? 154 : 298} ${bt + 13}H330`} />
+            {nn && <>
+              <path class="wire" data-id="l-brex" d={`M232 ${bi + 26}V${bt}`} />
+              <g class="box ex" data-id="brex"><rect x="166" y={bt} width="132" height="26" rx="6" /><text class="b-t" x="232" y={bt + 18} text-anchor="middle">br-ex</text></g>
+            </>}
+          </g>
+        );
+      })}
+      <path class="wire" data-id="l-ext" d="M232 703V730" />
+      <g class="box ext" data-id="ext"><rect x="110" y="730" width="200" height="48" rx="6" /><text class="b-t" x="210" y="750" text-anchor="middle">external network</text><text class="b-s" x="210" y="767" text-anchor="middle">VLAN 3 · 192.168.96.0/24</text></g>
+      {tArcs.map((a) => <g class="arc" data-id={a.id}><path d={a.d} /></g>)}
     </svg>
   </div>
 
@@ -215,13 +268,15 @@ const scenarios: Record<string, { label: string; note: string; hops: Hop[] }> = 
   .scn-note { margin: 0; font-size: var(--text-sm); color: var(--color-graphite); }
 
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
-  .topo { display: block; width: 100%; min-width: 52rem; height: auto; }
+  .topo, .topo-t { display: block; width: 100%; height: auto; }
 
   .node { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
   .n-t { font-family: var(--font-display); font-size: 20px; fill: var(--color-ink); }
   .n-ip { font-family: var(--font-code); font-size: 11px; fill: var(--color-graphite); }
   .underlay { fill: var(--wash-sand); stroke: var(--wash-sand-ink); stroke-width: var(--stroke-hairline); }
   .u-t { font-family: var(--font-code); font-size: 12px; fill: var(--color-ink); }
+  .topo-t .vm text { font-size: 11px; }
+  .topo-t .n-t { font-size: 17px; }
   .wire { fill: none; stroke: var(--color-line); stroke-width: var(--stroke-hairline); }
   .patch { stroke-dasharray: 2 3; }
   .box rect { fill: var(--color-paper-deep); stroke: var(--color-ink); stroke-width: var(--stroke-hairline); }
@@ -241,12 +296,12 @@ const scenarios: Record<string, { label: string; note: string; hops: Hop[] }> = 
   .arc text { font-family: var(--font-code); font-size: 10px; fill: var(--wash-blue-ink); opacity: 0; }
 
   /* The current hop in the accent, earlier hops as a quiet trail. */
-  .topo [data-id] { transition: opacity var(--duration-fast); }
-  .topo .on rect { stroke: var(--color-accent); stroke-width: 2.5; }
-  .topo path.on, .topo .on path { stroke: var(--color-accent); stroke-width: 2.5; opacity: 1; }
+  .topo [data-id], .topo-t [data-id] { transition: opacity var(--duration-fast); }
+  .topo .on rect, .topo-t .on rect { stroke: var(--color-accent); stroke-width: 2.5; }
+  .topo path.on, .topo .on path, .topo-t path.on, .topo-t .on path { stroke: var(--color-accent); stroke-width: 2.5; opacity: 1; }
   .topo .arc.on text { opacity: 1; fill: var(--color-accent); }
-  .topo .trail rect { stroke: var(--color-accent); stroke-width: 1.2; }
-  .topo path.trail, .topo .trail path { stroke: var(--color-accent); stroke-width: 1.2; opacity: 0.7; }
+  .topo .trail rect, .topo-t .trail rect { stroke: var(--color-accent); stroke-width: 1.2; }
+  .topo path.trail, .topo .trail path, .topo-t path.trail, .topo-t .trail path { stroke: var(--color-accent); stroke-width: 1.2; opacity: 0.7; }
 
   .readout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
   @media (min-width: 64rem) { .readout { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); } }

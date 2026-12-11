@@ -41,7 +41,7 @@ const rows = Object.entries(view).map(([k, vals]) => {
 });
 ---
 <div class="stepper" data-stepper data-step="0">
-  <div class="scroll-x">
+  <div class="scroll-x v-wide">
     <svg class="draw" viewBox="0 0 880 460" role="img" aria-labelledby="eng-t">
       <title id="eng-t">Host ccompute1 (192.168.56.111) running one container: five namespaces around the target process, private mounts, a pivoted Ubuntu root, its own /proc, /sys and /tmp, hostname container1, and PID 1. A veth pair joins it to bridge br0 (10.10.0.1/24); the host routes and applies NAT before eth0.</title>
 
@@ -108,6 +108,60 @@ const rows = Object.entries(view).map(([k, vals]) => {
       </g>
     </svg>
   </div>
+  <div class="tall-box v-tall">
+    <svg class="draw draw-t" viewBox="0 0 380 690" role="img" aria-labelledby="eng-tt">
+      <title id="eng-tt">Host ccompute1 (192.168.56.111) running one container: five namespaces, private mounts, a pivoted Ubuntu root, its own /proc, /sys and /tmp, hostname container1 and PID 1. A veth pair joins it to br0 (10.10.0.1/24); the host routes and applies NAT before eth0.</title>
+      <rect class="host" x="10" y="10" width="360" height="580" rx="14" />
+      <text class="h-title" x="28" y="42">ccompute1</text>
+      <text class="h-sub" x="146" y="42">192.168.56.111</text>
+      <g data-s="1">
+        <rect class="ctr" x="26" y="58" width="328" height="300" rx="12" />
+        <text class="lbl" x="40" y="84">container1</text>
+        {['PID', 'NET', 'MNT', 'UTS', 'IPC'].map((n, i) => (
+          <g class="ns"><rect x={40 + i * 61} y="98" width="54" height="26" rx="13" /><text x={67 + i * 61} y="116" text-anchor="middle">{n}</text></g>
+        ))}
+      </g>
+      <g class="proc">
+        <circle class="proc-ring" cx="130" cy="205" r="54" data-s="6" />
+        <circle class="proc-core" cx="130" cy="205" r="40" />
+        <text class="proc-t" x="130" y="201" text-anchor="middle" data-proc>process</text>
+        <text class="proc-s" x="130" y="221" text-anchor="middle" data-proc-sub>bash</text>
+      </g>
+      <g data-s="2"><rect class="chip" x="40" y="282" width="96" height="28" rx="4" /><text class="chip-t" x="88" y="301" text-anchor="middle">rprivate</text></g>
+      <g data-s="3">
+        <rect class="chip chip-root" x="144" y="282" width="96" height="28" rx="4" /><text class="chip-t" x="192" y="301" text-anchor="middle">/ = rootfs</text>
+        <text class="ghost-t" x="40" y="336">Ubuntu rootfs · old root unmounted</text>
+      </g>
+      <g data-s="4">
+        {['/proc', '/sys', '/tmp'].map((m, i) => (
+          <g><rect class="chip" x="262" y={150 + i * 34} width="78" height="26" rx="4" /><text class="chip-t" x="301" y={168 + i * 34} text-anchor="middle">{m}</text></g>
+        ))}
+      </g>
+      <g data-s="5"><rect class="tag" x="236" y="66" width="104" height="24" rx="12" /><text class="tag-t" x="288" y="83" text-anchor="middle">container1</text></g>
+      <g data-s="7">
+        <rect class="chip chip-net" x="248" y="270" width="96" height="40" rx="4" />
+        <text class="chip-t" x="296" y="286" text-anchor="middle">veth-cont</text>
+        <text class="chip-t chip-dim" x="296" y="301" text-anchor="middle">10.10.0.2/24</text>
+        <path class="wire" d="M296 310 C 296 380, 190 360, 190 400" />
+        <text class="wire-t" x="262" y="384">veth-host</text>
+        <rect class="box box-net" x="110" y="400" width="160" height="60" rx="8" />
+        <text class="box-t" x="190" y="426" text-anchor="middle">br0</text>
+        <text class="box-s" x="190" y="446" text-anchor="middle">10.10.0.1/24 · gateway</text>
+      </g>
+      <g data-s="8">
+        <path class="wire flow" d="M190 460 V486" />
+        <rect class="box box-nat" x="110" y="486" width="160" height="60" rx="8" />
+        <text class="box-t" x="190" y="512" text-anchor="middle">routing + NAT</text>
+        <text class="box-s" x="190" y="532" text-anchor="middle">ip_forward · MASQUERADE</text>
+        <path class="wire flow" d="M190 546 V584" />
+        <circle class="port" cx="190" cy="590" r="6" />
+        <text class="box-s" x="204" y="580">eth0</text>
+        <path class="wire flow" d="M190 596 V620" />
+        <rect class="box" x="130" y="620" width="120" height="52" rx="8" />
+        <text class="box-s" x="190" y="650" text-anchor="middle">external network</text>
+      </g>
+    </svg>
+  </div>
 
   <div class="side">
     <ol class="steps" aria-label="Runtime steps">
@@ -155,8 +209,8 @@ const rows = Object.entries(view).map(([k, vals]) => {
         el.classList.toggle('built', s <= n);
         el.classList.toggle('now', s === n);
       });
-      root.querySelector('[data-proc]')!.textContent = n >= 6 ? 'PID 1' : 'process';
-      root.querySelector('[data-proc-sub]')!.textContent = n >= 6 ? 'target program' : 'bash';
+      root.querySelectorAll('[data-proc]').forEach((e) => (e.textContent = n >= 6 ? 'PID 1' : 'process'));
+      root.querySelectorAll('[data-proc-sub]').forEach((e) => (e.textContent = n >= 6 ? 'target program' : 'bash'));
       // Step list and controls.
       root.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.setAttribute('aria-current', String(Number(b.dataset.go) === n)));
       (root.querySelector('[data-prev]') as HTMLButtonElement).disabled = n === 0;
@@ -189,6 +243,7 @@ const rows = Object.entries(view).map(([k, vals]) => {
   }
   .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
   .draw { display: block; width: 100%; min-width: 44rem; height: auto; }
+  .draw.draw-t { min-width: 0; }
 
   /* Drawing: ghosts until built; the current step is outlined in the accent. */
   .draw [data-s] { opacity: 0.12; transition: opacity 400ms var(--ease-out); }
