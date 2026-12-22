@@ -1,0 +1,391 @@
+---
+/*
+  Project page: Data Center Network RAG Assistant (dc-network-rag).
+  Every fact comes from github.com/atoummomen/dc-network-rag: README.md, docs/notes/p2.md, p3.md,
+  p4.md and p6.md, topology/, sim/, dcrag/ and data/eval/.
+  Diagnosis scores are those of the current code (evaluated 2026-12-22) unless the text says otherwise.
+  Keep two things apart: the diagnosis uses changed files, then BM25. Qdrant and the
+  embedding model are used only in the retrieval comparison.
+*/
+import Base from '../../layouts/Base.astro';
+import NetworkMap from '../../components/dcrag/NetworkMap.astro';
+import RagPipeline from '../../components/dcrag/RagPipeline.astro';
+import RetrievalCompare from '../../components/dcrag/RetrievalCompare.astro';
+import IncidentReplay from '../../components/dcrag/IncidentReplay.astro';
+
+const repo = 'https://github.com/atoummomen/dc-network-rag';
+const stack = ['RAG', 'Containerlab', 'FRR', 'eBGP', 'BFD', 'Python', 'BM25', 'Gemini API', 'pytest'];
+const facts = [
+  ['Network', '2 spines, 3 leaves, 1 edge router, 4 hosts'],
+  ['Diagnosis', 'RAG with checked quotes, next to fixed rules'],
+  ['Test set', '6 incidents: 3 faults, 3 healthy runs'],
+];
+const rag = [
+  ['Compare', 'Code compares the snapshots before and during the fault: interface state, MTU, BGP, BFD, configuration and firewall rules. Every difference becomes a change event, and notable log lines are added. Snapshots taken after the repair are left out.'],
+  ['Split', 'The evidence files are cut into chunks of up to 400 tokens. Each chunk starts with a line that names the device and says what the file holds.'],
+  ['Retrieve', 'Files with a change event come first: from each one, the chunk that shares the most words with the event. BM25, a keyword ranking, then fills the list up to ten chunks. If there is still room, the first chunks of the snapshots taken during the incident fill it.'],
+  ['Generate', 'The prompt holds the question, the list of links, the change events and the retrieved chunks. It names the five fault types and tells the model to separate a cause from its effects. The model answers in JSON: a fault type, a device, an interface and quotes, or "abstain".'],
+  ['Validate', 'Code checks the answer. If a check fails, the answer becomes "abstain".'],
+];
+const checks = [
+  'The reply is valid JSON with the expected fields.',
+  'Every quote appears, character for character, in the chunk it cites.',
+  'A diagnosis has at least one quote.',
+  'The named device and interface exist in the network.',
+  'At least one quote comes from the named device.',
+];
+const blind = [
+  'Whether the quoted line proves the cause.',
+  'Whether that line is a normal part of the configuration.',
+  'Whether the named cause is the right one.',
+];
+const retrieval = [
+  ['Dense', '10/20', '0.369', '13/20', '0.479'],
+  ['BM25', '15/20', '0.490', '17/20', '0.553'],
+  ['Hybrid', '15/20', '0.513', '14/20', '0.548'],
+];
+const results = [
+  ['Always abstain', '0/3', '3/3', '3/6', 'n/a'],
+  ['Fixed rules', '3/3', '3/3', '6/6', 'n/a'],
+  ['gemini-3.5-flash-lite', '3/3', '2/3', '5/6', '4/4'],
+];
+const decisions = [
+  ['Rules as the baseline', 'A model score means little alone. The same incidents go through fixed rules, and through a "method" that always abstains, which already gets 3 of 6.'],
+  ['Causes, not effects', 'A lost carrier or a closed session is what a neighbor sees. The rules act only on the change itself, such as an interface that is admin down, and otherwise abstain.'],
+  ['Abstaining is an answer', 'Healthy runs are part of both sets, and there the right answer is to abstain. So is one development incident where the evidence of the faulty device was removed.'],
+  ['Results can be rebuilt', 'The evidence and the model answers are committed. make replay rebuilds the diagnosis tables without a lab or an API key, and fails if they differ from the README.'],
+];
+const limits = [
+  'Six test incidents are very few. One incident is the whole difference between the rules and the model.',
+  'The test set is no longer held out. The retrieval was changed after its results were known.',
+  'The test faults are the same types as the development faults, on other devices. Firewall and NAT faults are only in the development set.',
+  'Whether retrieval helps the diagnosis was not measured. There is no run with the change events alone.',
+  'The change events nearly name the cause, and the model receives them. It adds no accuracy over the rules. It adds a cited answer to a question in plain language.',
+  'Healthy runs have no change events at all. A harmless change was never tested, and the rules would call an interface that was shut on purpose a fault.',
+  '"Interface down" is an administrative shutdown. A cut cable, with no carrier on both ends, gives an abstention.',
+  'On an incident where abstaining is right, a reply that fails the checks still earns the point, because it becomes an abstention.',
+  'Each incident was asked once, so the stability of the answers is unknown.',
+];
+---
+<Base title="Data Center Network RAG Assistant · Mo'men Atoum" description="Fault diagnosis for a simulated leaf-spine network with retrieval-augmented generation: an LLM must quote logs and configs or abstain, with fixed rules as the baseline.">
+  <article class="project">
+    <header class="wrap head">
+      <p class="label crumb"><a href="/">Projects</a> <span aria-hidden="true">/</span> 01</p>
+      <h1>Data Center Network RAG Assistant</h1>
+      <p class="lede">
+        A tool breaks one thing at a time in a simulated data center network and saves what the
+        devices show. A language model then has to name the cause using retrieval-augmented
+        generation (RAG): it receives selected pieces of that evidence, and must quote them or
+        abstain. Fixed rules work on the same incidents as a baseline.
+      </p>
+      <div class="head-foot">
+        <dl class="facts">{facts.map(([k, v]) => <div><dt class="label">{k}</dt><dd>{v}</dd></div>)}</dl>
+        <a class="btn btn-primary" href={repo}>View repository on GitHub <span aria-hidden="true">↗</span></a>
+      </div>
+      <ul class="tags" aria-label="Stack">{stack.map((t) => <li>{t}</li>)}</ul>
+    </header>
+
+    <section class="wrap band" aria-labelledby="s-problem">
+      <div class="band-head"><span class="label num">01</span><h2 id="s-problem">Problem</h2></div>
+      <div class="band-body prose">
+        <p>
+          When one link in a data center goes down, the routers at both ends report it. Each loses
+          its BGP and BFD session with the other and logs it, but the change that caused it was made
+          on one device. Someone has to read logs and configurations from several machines to find it.
+        </p>
+        <p>
+          A language model can read that text, but it can also give a confident answer that is wrong.
+          This project tests a limited version of the job. The model sees only evidence from the
+          incident, has to quote the lines it relies on, and should abstain when they do not show a
+          cause. The network is a lab, so the right answer is known every time.
+        </p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-net">
+      <div class="band-head"><span class="label num">02</span><h2 id="s-net">The network, and where it breaks</h2></div>
+      <div class="band-body prose">
+        <p>
+          The lab runs in containers with Containerlab, and the routers run FRRouting (FRR). Every
+          leaf connects to both spines, so it has two equal-cost paths to each other leaf. The
+          routers exchange routes with eBGP, and BFD detects a dead neighbor quickly. Behind the
+          leaves is a small application: inet1 requests a page about once per second, and the request
+          passes edge1, web1, api1 and db1. Choose a fault to see what it does to that request.
+        </p>
+      </div>
+      <div class="band-wide">
+        <NetworkMap />
+        <p class="note">
+          One fault is injected at a time. A run counts only if the lab was clean, the symptom was
+          seen, and the repair gave back the state from before. Healthy runs, where nothing is
+          injected, are collected in the same way: three in each set. The evidence is then stored under
+          an id that does not name the fault.
+        </p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-rag">
+      <div class="band-head"><span class="label num">03</span><h2 id="s-rag">From evidence to answer</h2></div>
+      <div class="band-body prose">
+        <p>
+          Retrieval-augmented generation means that a program first looks up relevant text and then
+          gives it to the model together with the question. Here the text is the evidence of one
+          incident. The fixed rules run in parallel. They read only the change events, with no
+          retrieval and no model. The steps below show what each part produced for one incident.
+        </p>
+      </div>
+      <div class="band-wide">
+        <RagPipeline />
+        <ol class="stack-l">
+          {rag.map(([t, d], i) => <li class={`l-${i}`}><strong>{t}</strong><span>{d}</span></li>)}
+        </ol>
+        <p class="note">
+          The diagnosis does not use a vector database. Qdrant and the embedding model appear only in
+          the <a href="#s-ret">retrieval comparison</a>, which is a separate experiment.
+        </p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-replay">
+      <div class="band-head"><span class="label num">04</span><h2 id="s-replay">Follow one incident</h2></div>
+      <div class="band-body prose intro">
+        <p>Fault 1 on leaf2, from the test set. Step through it, or let it play.</p>
+      </div>
+      <div class="band-wide"><IncidentReplay /></div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-valid">
+      <div class="band-head"><span class="label num">05</span><h2 id="s-valid">What the validator can and cannot check</h2></div>
+      <div class="band-body">
+        <div class="pair">
+          <div><h3>It checks</h3><ul>{checks.map((c) => <li>{c}</li>)}</ul></div>
+          <div class="cannot"><h3>It cannot check</h3><ul>{blind.map((c) => <li>{c}</li>)}</ul></div>
+        </div>
+        <h3 class="sub">A wrong answer with a valid quote</h3>
+        <p class="prose intro">
+          In one healthy test run the model reported a firewall fault on db1. These are the firewall
+          rules it was shown.
+        </p>
+        <div class="term" role="group" aria-label="Firewall rules of db1" tabindex="0">
+          <p><span class="pr">#</span> during_nft_db1.txt, incident d68dbd36cb73</p>
+          <p>tcp dport 5432 ip saddr 10.10.20.11 accept</p>
+          <p><span class="hit">tcp dport 5432 drop</span>   # quoted by the model</p>
+        </div>
+        <p class="note">
+          The quote is real, so the validator accepted it. But the rule belongs to the normal
+          configuration, and the line above it lets api1 in. The list of change events was empty. The
+          reply contains no reasoning, so why the model made this mistake is not known.
+        </p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-results">
+      <div class="band-head"><span class="label num">06</span><h2 id="s-results">Diagnosis results: the rules did better</h2></div>
+      <div class="band-body">
+        <table class="stack">
+          <thead><tr><th scope="col">Method</th><th scope="col">Faults named</th><th scope="col">Healthy runs left alone</th><th scope="col">Score</th><th scope="col">Valid quotes</th></tr></thead>
+          <tbody>
+            {results.map(([m, f, h, s, q]) => (
+              <tr><th scope="row">{m}</th><td data-label="Faults named">{f}</td><td data-label="Healthy runs left alone">{h}</td><td data-label="Score"><strong>{s}</strong></td><td data-label="Valid quotes">{q}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="note">
+          Current code on the six test incidents, evaluated on 2026-12-22. The model's one miss is the
+          false diagnosis above, and its quote is counted among the four valid ones.
+        </p>
+        <p class="note">
+          Read this with care. The sample is small, and the test set is no longer held out, because
+          the retrieval was changed after its results were known. An earlier version, run while the
+          set was still held out, got 6 of 6 with both methods. On the ten development incidents the
+          current code gets 10 of 10 with both, but the rules were written from those incidents and
+          the model was selected on them.
+        </p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-ret">
+      <div class="band-head"><span class="label num">07</span><h2 id="s-ret">A separate experiment: comparing retrieval</h2></div>
+      <div class="band-body">
+        <div class="prose">
+          <p>
+            This experiment asks only whether a search finds the right file. There are 20 questions,
+            each with one expected file, searched inside one incident. No language model answers them,
+            and no diagnosis comes out.
+          </p>
+          <p>
+            Dense search turns text into vectors with an embedding model (bge-small-en-v1.5) and finds
+            the nearest ones in Qdrant, so it can match by meaning. BM25 matches exact words and gives
+            rare ones more weight. Hybrid merges both rankings with Reciprocal Rank Fusion.
+          </p>
+        </div>
+        <RetrievalCompare />
+        <table class="stack">
+          <thead><tr><th scope="col">Method</th><th scope="col">Hits in first 5</th><th scope="col">MRR</th><th scope="col">Hits, device known</th><th scope="col">MRR, device known</th></tr></thead>
+          <tbody>
+            {retrieval.map(([m, a, b, c, d]) => (
+              <tr><th scope="row">{m}</th><td data-label="Hits in first 5"><strong>{a}</strong></td><td data-label="MRR">{b}</td><td data-label="Hits, device known"><strong>{c}</strong></td><td data-label="MRR, device known">{d}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="note">
+          MRR is higher when the right file is ranked closer to the top. In the last two columns the
+          search was limited to the correct device, taken from the answer key, so they are an upper
+          bound.
+        </p>
+        <p class="note">
+          BM25 found more files than dense search. The questions name devices, ports and addresses,
+          which exact words match well. Hybrid showed no clear gain, so the diagnosis uses BM25
+          without the vector store. The questions were written after reading the evidence, which
+          probably favors BM25, and one question more or less proves little. These numbers say nothing
+          about diagnosis: whether retrieval improves it was not measured.
+        </p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-why">
+      <div class="band-head"><span class="label num">08</span><h2 id="s-why">Key decisions, and why</h2></div>
+      <ol class="band-body decisions">
+        {decisions.map(([t, why], i) => (
+          <li><span class="label d-n">{String(i + 1).padStart(2, '0')}</span><h3>{t}</h3><p>{why}</p></li>
+        ))}
+      </ol>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-limits">
+      <div class="band-head"><span class="label num">09</span><h2 id="s-limits">Limits</h2></div>
+      <div class="band-body">
+        <ul class="points">{limits.map((l) => <li>{l}</li>)}</ul>
+        <p class="note">
+          The specifications, code, tests and notes were produced with AI assistants. I set the goal,
+          approved the steps and ran the lab deployments.
+        </p>
+      </div>
+    </section>
+
+    <section class="wrap band" aria-labelledby="s-run">
+      <div class="band-head"><span class="label num">10</span><h2 id="s-run">Run it</h2></div>
+      <div class="band-body run">
+        <figure class="code">
+          <figcaption class="label">Without the lab: rebuild the diagnosis tables</figcaption>
+          <pre tabindex="0"><code>uv sync
+make replay</code></pre>
+        </figure>
+        <figure class="code">
+          <figcaption class="label">With the lab: deploy, check, inject one fault</figcaption>
+          <pre tabindex="0"><code>cp .env.example .env    # then set DB_PASSWORD
+make gen
+make up                 # deploys with sudo
+make verify
+make s01                # shut down leaf1 eth1
+make down</code></pre>
+        </figure>
+        <p class="note">
+          The replay needs uv, make, git and jq. The lab also needs Containerlab, Docker and sudo for the deploy.
+        </p>
+      </div>
+    </section>
+
+    <section class="repo-band">
+      <div class="wrap repo-inner">
+        <p class="label">Lab, evidence, saved answers and notes</p>
+        <a class="repo-link" href={repo}>github.com/atoummomen/dc-network-rag <span aria-hidden="true">↗</span></a>
+        <nav class="pager" aria-label="Projects">
+          <a href="/">← Back to home</a>
+          <a href="/projects/xdp-vlan-policy-filter">02 · XDP/eBPF VLAN Policy Filter →</a>
+        </nav>
+      </div>
+    </section>
+  </article>
+</Base>
+
+<style>
+  .project { padding-bottom: var(--space-9); }
+  code { font-family: var(--font-code); font-size: 0.88em; }
+  .head { padding-block: var(--space-8) var(--space-7); display: grid; gap: var(--space-5); }
+  .crumb { margin: 0; color: var(--color-accent); }
+  .crumb a { color: inherit; text-decoration: none; }
+  .crumb a:hover { text-decoration: underline; }
+  h1 { font-size: var(--text-name); max-width: 18ch; }
+  .lede { margin: 0; max-width: 62ch; font-size: var(--text-lg); line-height: var(--leading-text); color: var(--color-graphite); }
+  .head-foot { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-5); padding-top: var(--space-5); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-4) var(--space-6); margin: 0; flex: 1 1 36rem; }
+  .facts dt { color: var(--color-graphite); }
+  .facts dd { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+  .btn { display: inline-flex; gap: var(--space-2); padding: var(--space-3) var(--space-5); border-radius: var(--radius-sm); font-family: var(--font-label); font-size: var(--text-sm); text-decoration: none; }
+  .btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
+  .btn-primary:hover { background: var(--color-ink); }
+  .tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+  .tags li { font-family: var(--font-label); font-size: var(--text-xs); padding: var(--space-1) var(--space-3); border: var(--stroke-hairline) solid var(--color-rule); border-radius: var(--radius-pill); color: var(--color-graphite); }
+
+  .band { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding-block: var(--space-8); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .band-head { display: flex; align-items: baseline; gap: var(--space-4); }
+  .num { color: var(--color-accent); }
+  h2 { font-size: var(--text-role); }
+  .band-body { min-width: 0; }
+  .band-wide { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
+  @media (min-width: 64rem) {
+    .band { grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); column-gap: var(--space-7); }
+    .band-head { flex-direction: column; gap: var(--space-2); }
+    .band-wide { grid-column: 1 / -1; }
+  }
+  .prose p, .prose { margin: 0; max-width: 64ch; line-height: var(--leading-text); }
+  .intro { color: var(--color-graphite); }
+
+  .decisions { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-6) var(--space-7); }
+  @media (min-width: 48rem) { .decisions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .decisions li { display: grid; gap: var(--space-2); align-content: start; }
+  .d-n { color: var(--color-accent); }
+  .decisions h3 { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); }
+  .decisions p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+
+  .run { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .code { margin: 0; display: grid; gap: var(--space-2); }
+  .code figcaption { color: var(--color-accent); }
+  .code pre { margin: 0; overflow-x: auto; padding: var(--space-4) var(--space-5); background: var(--color-ink); color: var(--color-paper); border-radius: var(--radius-sm); font-size: var(--text-xs); line-height: 1.7; }
+  .note { margin: 0; max-width: 64ch; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+
+  .stack-l { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; max-width: 60rem; }
+  .stack-l li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--space-3) var(--space-4); border-left: 4px solid var(--color-ink); }
+  @media (min-width: 48rem) { .stack-l li { grid-template-columns: 11rem minmax(0, 1fr); align-items: baseline; } }
+  .stack-l strong { font-family: var(--font-code); font-weight: 400; font-size: var(--text-sm); }
+  .stack-l span { font-size: var(--text-sm); color: var(--color-graphite); }
+  .l-0 { background: var(--wash-blue); } .l-1 { background: color-mix(in srgb, var(--wash-blue) 60%, var(--wash-sage)); }
+  .l-2 { background: var(--wash-sage); } .l-3 { background: color-mix(in srgb, var(--wash-sage) 50%, var(--wash-sand)); } .l-4 { background: var(--wash-peach); }
+  .band-body :is(.stack, .term, .points) + .note { margin-top: var(--space-5); }
+  .note + .note { margin-top: var(--space-3); }
+  .prose p + p { margin-top: var(--space-4); }
+  :global(figure) + .stack { margin-top: var(--space-6); }
+  .note a { color: var(--color-ink); text-decoration-color: var(--color-accent); }
+
+  table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+  th, td { padding: var(--space-3) var(--space-4) var(--space-3) 0; border-bottom: var(--stroke-hairline) solid var(--color-rule); text-align: left; }
+  thead th { font-family: var(--font-label); font-weight: 400; font-size: var(--text-xs); color: var(--color-graphite); }
+  tbody th { font-weight: 500; }
+  td strong { font-weight: 500; color: var(--color-accent); }
+
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  @media (min-width: 48rem) { .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .pair > div { padding: var(--space-5); background: var(--wash-sage); border-radius: var(--radius-sm); }
+  .pair .cannot { background: var(--wash-peach); }
+  .pair h3, .sub { font-size: var(--text-lg); }
+  .pair ul { margin: var(--space-3) 0 0; padding-left: 1.1em; display: grid; gap: var(--space-2); font-size: var(--text-sm); line-height: var(--leading-text); }
+  .sub { margin: var(--space-7) 0 var(--space-3); }
+
+  .term { margin: var(--space-4) 0 0; padding: var(--space-4) var(--space-5); background: var(--color-ink); border-radius: var(--radius-sm); overflow-x: auto; }
+  .term p { margin: 0; font-family: var(--font-code); font-size: var(--text-xs); line-height: 1.9; color: var(--color-paper); white-space: pre; }
+  .pr { color: var(--wash-sage); margin-right: var(--space-2); }
+  .hit { color: var(--wash-peach); }
+
+  .points { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); }
+  @media (min-width: 56rem) { .points { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .points li { padding-left: var(--space-4); border-left: 3px solid var(--wash-sage-ink); line-height: var(--leading-text); color: var(--color-graphite); font-size: var(--text-sm); }
+
+  .repo-band { margin-top: var(--space-8); background: var(--color-paper-deep); border-top: var(--stroke-hairline) solid var(--color-rule); }
+  .repo-inner { padding-block: var(--space-8); display: grid; gap: var(--space-4); }
+  .repo-inner .label { margin: 0; color: var(--color-graphite); }
+  .repo-link { font-family: var(--font-display); font-size: var(--text-role); color: var(--color-ink); text-decoration: none; overflow-wrap: anywhere; }
+  .repo-link:hover { color: var(--color-accent); }
+  .pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); font-family: var(--font-label); font-size: var(--text-sm); }
+  .pager a { color: var(--color-graphite); }
+</style>

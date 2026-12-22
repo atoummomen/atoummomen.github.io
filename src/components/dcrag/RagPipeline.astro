@@ -1,0 +1,209 @@
+---
+/*
+  The diagnosis pipeline, step by step (dcrag/events.py, sparse.py, diagnose.py, rules.py).
+  Every example is real output for incident a65f1b1669ad with the current code, shortened with "…":
+    data/eval/corpus/a65f1b1669ad/, data/eval/labels.json and
+    data/eval/responses/gemini-3.5-flash-lite/a65f1b1669ad-640ba9aa3ad1.json
+  The retrieval comparison is another experiment and has its own figure, RetrievalCompare.astro.
+  Without script, or with reduced motion, all examples are listed. Otherwise one is shown at a time.
+*/
+const steps = [
+  { id: 'evidence', t: 'Evidence', s: ['snapshots before', 'and during, logs'], c: 'sand', note: 'The same interface of leaf2, before and during the fault.',
+    ex: `pre_interfaces_leaf2.txt
+389: eth2@if390: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 9500 … state UP …
+
+during_interfaces_leaf2.txt
+389: eth2@if390: <BROADCAST,MULTICAST> mtu 9500 … state DOWN …` },
+  { id: 'events', t: 'Change events', s: ['before compared', 'with during'], c: 'sand', note: 'Eight events come out, all on leaf2 and spine2. Three of them:',
+    ex: `leaf2 link eth2: up -> admin down [during_interfaces_leaf2.txt]
+spine2 link eth2: up -> no carrier [during_interfaces_spine2.txt]
+leaf2 bgp 10.0.2.2: Established -> Active [during_bgp_leaf2.json]` },
+  { id: 'retrieval', t: 'Retrieval', s: ['changed files first,', 'then BM25'], c: 'blue', note: '10 of 119 chunks are picked: eight from the files with change events, then two from BM25.',
+    ex: `changed files   frr_leaf2.log#0                 frr_spine2.log#0
+                during_bfd_leaf2.json#0         during_bfd_spine2.json#0
+                during_bgp_leaf2.json#0         during_bgp_spine2.json#0
+                during_interfaces_leaf2.txt#0   during_interfaces_spine2.txt#0
+BM25            inet1_requests.log#2            inet1_requests.log#0` },
+  { id: 'prompt', t: 'Prompt', s: ['question, links,', 'events, chunks'], c: 'blue', note: 'The start of each part of the message to the model.',
+    ex: `Question: What is the root cause of this incident?
+Links: … spine2 eth2 - leaf2 eth2 …
+Change events, before the incident compared with during it, …
+Evidence: <chunk id="frr_leaf2.log#0"> device leaf2, FRR log …` },
+  { id: 'llm', t: 'LLM answer', s: ['cause and quotes,', 'or abstain'], c: 'peach', note: 'The saved reply of gemini-3.5-flash-lite.',
+    ex: `"decision": "diagnose", "fault_type": "link_failure",
+"node": "leaf2", "interface": "eth2",
+"chunk_id": "during_interfaces_leaf2.txt#0",
+"quote": "389: eth2@if390: <BROADCAST,MULTICAST> mtu 9500 qdisc
+          noqueue state DOWN mode"` },
+  { id: 'valid', t: 'Citation validator', s: ['is each quote real?', 'if not: abstain'], c: 'peach', note: 'This reply passes every check, so it stays a diagnosis.',
+    ex: `valid JSON with the expected fields          yes
+quote is in during_interfaces_leaf2.txt#0    yes
+leaf2 exists and has an eth2                 yes
+a quote comes from leaf2                     yes` },
+  { id: 'score', t: 'Scoring', s: ['both answers', 'against the labels'], c: 'plain', note: 'Both answers match the label in fault type, device and interface.',
+    ex: `label   link_failure   leaf2   eth2
+rules   link_failure   leaf2   eth2   correct
+model   link_failure   leaf2   eth2   correct` },
+];
+const rules = { id: 'rules', t: 'Fixed rules', s: ['no retrieval,', 'no model'], c: 'sage' };
+const RULES_STEP = 2; // the rules start together with retrieval
+
+// at: id: [x, y, width, height]. e: [path, from which step it is lit, moving dot: main or rules path].
+type Edge = [string, number, ('main' | 'rules')?];
+const layouts: { id: string; box: string; w: number; h: number; subs: boolean; at: Record<string, number[]>; e: Edge[]; labels: [number, number, string, string?][] }[] = [
+  {
+    id: 'w', box: 'scroll-x v-wide', w: 1000, h: 312, subs: true,
+    at: {
+      evidence: [16, 128, 134, 84], events: [178, 128, 134, 84], retrieval: [342, 64, 144, 84], prompt: [514, 64, 128, 84], llm: [670, 64, 132, 84], valid: [830, 64, 154, 84],
+      rules: [342, 206, 144, 84], score: [830, 206, 154, 84],
+    },
+    e: [['M83 128V34H414V64', 2], ['M150 170H178', 1, 'main'], ['M312 156C328 156 326 116 342 116', 2, 'main'], ['M312 184C328 184 326 248 342 248', 2], ['M486 106H514', 3, 'main'], ['M642 106H670', 4, 'main'], ['M802 106H830', 5, 'main'], ['M907 148V206', 6, 'main'], ['M486 248H830', 3, 'rules']],
+    labels: [[96, 26, 'chunks of up to 400 tokens'], [500, 236, 'parallel path: the baseline']],
+  },
+  {
+    id: 't', box: 'tall-box v-tall', w: 380, h: 412, subs: false,
+    at: {
+      evidence: [100, 12, 180, 38], events: [100, 72, 180, 38], retrieval: [44, 144, 176, 38], prompt: [44, 204, 176, 38], llm: [44, 264, 176, 38], valid: [44, 324, 176, 38],
+      rules: [252, 144, 114, 38], score: [252, 324, 114, 38],
+    },
+    e: [['M100 31H20V163H44', 2], ['M190 50V72', 1, 'main'], ['M160 110C160 130 132 124 132 144', 2, 'main'], ['M220 110C220 130 309 124 309 144', 2], ['M132 182V204', 3, 'main'], ['M132 242V264', 4, 'main'], ['M132 302V324', 5, 'main'], ['M220 343H252', 6, 'main'], ['M309 182V324', 3, 'rules']],
+    labels: [[26, 130, 'chunks'], [300, 256, 'baseline', 'end'], [190, 394, 'Tap a box or a step to see its example.', 'middle']],
+  },
+];
+const boxes = [...steps, rules];
+---
+<div class="rag" data-rag>
+  <div class="ctl">
+    <div class="pick" role="group" aria-label="Step of the pipeline">
+      {steps.map((s, i) => <button type="button" data-step={i} aria-pressed="false"><span>{i + 1}</span> {s.t}</button>)}
+    </div>
+    <div class="play"><button type="button" class="ghost" data-toggle>Pause</button><button type="button" class="go" data-replay-btn>Replay</button></div>
+  </div>
+
+  {layouts.map((l) => (
+    <div class={l.box}>
+      <svg viewBox={`0 0 ${l.w} ${l.h}`} role="img" aria-labelledby={`rp-${l.id}`}>
+        <title id={`rp-${l.id}`}>Evidence from before and during the fault is compared, which gives change events. The model path is retrieval, which takes changed files first and then BM25, then a prompt, the LLM answer and a citation validator. Fixed rules read the same change events in parallel. Both answers are scored against the labels.</title>
+        <defs><marker id={`rp-m${l.id}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10z" class="ah" /></marker></defs>
+        {l.e.map(([d, from, dot]) => <path class="e lit" d={d} data-from={from} data-dot={dot} marker-end={`url(#rp-m${l.id})`} />)}
+        {l.labels.map(([x, y, t, a]) => <text class="s" x={x} y={y} text-anchor={a ?? 'start'}>{t}</text>)}
+        {boxes.map((b) => {
+          const [x, y, w, h] = l.at[b.id], subs = l.subs ? b.s : [];
+          const cx = x + w / 2, top = y + h / 2 - subs.length * 8.5 + (subs.length ? 3 : 5.5);
+          return (
+            <g class={`bx ${b.c} seen`} data-step={b.id === 'rules' ? RULES_STEP : steps.findIndex((s) => s.id === b.id)}>
+              <rect x={x} y={y} width={w} height={h} rx="8" />
+              <text class="t" x={cx} y={top} text-anchor="middle">{b.t}</text>
+              {subs.map((s, i) => <text class="s" x={cx} y={top + 20 + i * 16} text-anchor="middle">{s}</text>)}
+            </g>
+          );
+        })}
+        <circle class="dot off" data-main r="6" /><circle class="dot off" data-rules r="6" />
+      </svg>
+    </div>
+  ))}
+
+  <div class="out">
+    <ol class="panels">
+      {steps.map((s, i) => (
+        <li data-panel={i}>
+          <h3><span class="fn">{i + 1}</span>{s.t}</h3>
+          <p>{s.note}</p>
+          <pre tabindex="0"><code>{s.ex}</code></pre>
+        </li>
+      ))}
+    </ol>
+    <div class="side" data-side>
+      <h3>In parallel: fixed rules</h3>
+      <p>They read the same change events and stop at the first one that names a cause.</p>
+      <pre tabindex="0"><code>{`leaf2 link eth2: up -> admin down
+=> link_failure, leaf2, eth2`}</code></pre>
+    </div>
+  </div>
+  <p class="foot">All examples are from test incident <code>a65f1b1669ad</code>, shortened where marked with "…".</p>
+</div>
+
+<script>
+  import { player } from '../../scripts/player';
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-rag]')) {
+    const all = <T extends Element>(s: string, from: ParentNode = root) => [...from.querySelectorAll<T>(s)];
+    const LAST = 6, TRAVEL = 0.25; // the dot uses the first quarter of a step to reach its box
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('live');
+    const frame = (i: number, t: number) => {
+      const done = i > LAST, step = Math.min(i, LAST);
+      all<HTMLElement>('[data-step]').forEach((el) => {
+        const own = Number(el.dataset.step);
+        el.classList.toggle('on', !done && own === step);
+        el.classList.toggle('seen', done || own < step);
+        if (el.tagName === 'BUTTON') el.setAttribute('aria-pressed', String(!done && own === step));
+      });
+      all<HTMLElement>('[data-panel]').forEach((el) => el.classList.toggle('on', Number(el.dataset.panel) === step));
+      root.querySelector('[data-side]')!.classList.toggle('on', !done && step === 2);
+      for (const svg of all<SVGSVGElement>('svg')) {
+        const visible = svg.getClientRects().length > 0; // a hidden drawing cannot be measured
+        all<SVGPathElement>('.e', svg).forEach((e) => e.classList.toggle('lit', done || Number(e.dataset.from) <= step));
+        const place = (dot: string, path: SVGPathElement | null, at: number) => {
+          const c = svg.querySelector(`[data-${dot}]`)!;
+          const moving = visible && !done && !!path && at < 1;
+          c.classList.toggle('off', !moving);
+          if (!moving) return;
+          const p = path.getPointAtLength(at * path.getTotalLength());
+          c.setAttribute('cx', String(p.x));
+          c.setAttribute('cy', String(p.y));
+        };
+        place('main', svg.querySelector(`[data-dot="main"][data-from="${step}"]`), t / TRAVEL);
+        // The rules answer at once; their dot takes until scoring, when both paths meet.
+        place('rules', step >= 3 ? svg.querySelector('[data-dot="rules"]') : null, (step - 3 + Math.min(t, 1)) / 3);
+      }
+    };
+    const p = player(root, () => Array(LAST + 1).fill(3400), frame);
+    all<HTMLElement>('[data-step]').forEach((el) => el.addEventListener('click', () => p.show(Number(el.dataset.step))));
+  }
+</script>
+
+<style>
+  .rag { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .ctl { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; }
+  .pick, .play { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .ctl button { font-family: var(--font-label); font-size: var(--text-xs); cursor: pointer; padding: var(--space-2) var(--space-3); border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); background: transparent; color: var(--color-ink); }
+  .pick button.on { background: var(--color-ink); color: var(--color-paper); }
+  .ctl .go { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
+  .ctl .go:hover { background: var(--color-ink); border-color: var(--color-ink); }
+  .ghost { min-width: 4.25rem; }
+  .ctl .ghost:disabled { border-color: var(--color-rule); color: var(--color-graphite); cursor: default; }
+
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  svg { display: block; width: 100%; min-width: 42rem; height: auto; }
+  .tall-box svg { min-width: 0; }
+  .bx { cursor: pointer; }
+  .bx rect { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); transition: stroke-width var(--duration-fast), stroke var(--duration-fast); }
+  .sand rect { fill: var(--wash-sand); }
+  .blue rect { fill: var(--wash-blue); }
+  .peach rect { fill: var(--wash-peach); }
+  .sage rect { fill: var(--wash-sage); }
+  .bx:not(.on, .seen) rect { stroke: var(--color-line); stroke-dasharray: 4 4; }
+  .bx.on rect { stroke: var(--color-accent); stroke-width: 3.5; }
+  .t { font-family: var(--font-display); font-size: 17px; fill: var(--color-ink); }
+  .s { font-family: var(--font-label); font-size: 12.5px; fill: var(--color-graphite); }
+  .e { fill: none; stroke: var(--color-line); stroke-width: 1.5; }
+  .e.lit { stroke: var(--color-ink); stroke-width: 2; }
+  .ah { fill: var(--color-ink); }
+  .dot { fill: var(--color-accent); stroke: var(--color-paper); stroke-width: 2; }
+  .off { opacity: 0; }
+
+  .out { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+  @media (min-width: 64rem) { .out { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); } }
+  .panels { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .live .panels > li { grid-area: 1 / 1; visibility: hidden; }
+  .live .panels > li.on { visibility: visible; }
+  .panels > li, .side { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-2); }
+  .side { padding-left: var(--space-4); border-left: 3px solid var(--wash-sage-ink); }
+  .side.on { border-left-color: var(--color-accent); }
+  h3 { font-size: var(--text-lg); }
+  .fn { margin-right: var(--space-3); color: var(--color-accent); }
+  .out p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-text); color: var(--color-graphite); }
+  pre { margin: 0; overflow-x: auto; padding: var(--space-3) var(--space-4); background: var(--color-ink); color: var(--color-paper); border-radius: var(--radius-sm); font-family: var(--font-code); font-size: var(--text-xs); line-height: 1.6; }
+  .foot { margin: 0; font-size: var(--text-xs); color: var(--color-graphite); }
+  code { font-family: var(--font-code); }
+</style>

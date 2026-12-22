@@ -1,0 +1,296 @@
+---
+/*
+  The lab network, where each fault is injected, and what it does to traffic.
+  Devices, AS numbers and hosts: topology/topology.yaml. Fault places: sim/scenarios/*.yaml.
+  Each case is one frozen incident in data/eval/corpus. What happens to the requests is read from
+  its inet1_requests.log: every line is HTTP 200, except three in the firewall incident.
+  Test pings (MTU, NAT): sim/faults.py and the symptoms in docs/notes/p4.md and p1b2.md.
+  The spine a request takes is not in the evidence. Where both are possible, one is drawn.
+  The markup is the finished picture of case 1; the script plays the way to it.
+*/
+type Node = { n: string; sub: string; dev?: number[]; test?: number[]; c?: string };
+const spines: Node[] = [{ n: 'spine1', sub: 'AS 65000', dev: [1], c: 'sp' }, { n: 'spine2', sub: 'AS 65000', c: 'sp' }];
+const routers: Node[] = [
+  { n: 'leaf1', sub: 'AS 65101', dev: [1, 3], test: [2] },
+  { n: 'leaf2', sub: 'AS 65102', test: [1, 3] },
+  { n: 'leaf3', sub: 'AS 65103', dev: [2] },
+  { n: 'edge1', sub: 'AS 65200', dev: [5], c: 'edge' },
+];
+const hosts: Node[] = [
+  { n: 'web1', sub: 'nginx', c: 'host' }, { n: 'api1', sub: 'FastAPI', c: 'host' },
+  { n: 'db1', sub: 'PostgreSQL', dev: [4], c: 'host' }, { n: 'inet1', sub: 'outside', c: 'host' },
+];
+
+// A full request, naming the spine used on each of its three crossings.
+const request = (a: string, b: string, c: string) => ['inet1', 'edge1', a, 'leaf1', 'web1', 'leaf1', b, 'leaf2', 'api1', 'leaf2', c, 'leaf3', 'db1'];
+const usual = request('spine1', 'spine2', 'spine1');
+type Case = {
+  name: string; id?: string; cause?: string; effect?: string; route: string[]; status: string; stop?: string;
+  bad?: [string, string][]; cut?: boolean; pill?: { t: string; at: [string, string] };
+  probe?: { path: string[]; stop?: boolean; pill?: { t: string; at: [string, string] } };
+  what: string; symptom: string; traffic: string;
+};
+const cases: Case[] = [
+  { name: 'Healthy', route: usual, status: 'HTTP 200',
+    what: 'The request enters at edge1 and goes to web1, which asks api1, which reads from db1. Between routers it can cross either spine.',
+    symptom: 'None. All sessions are up.', traffic: 'In all six healthy incidents, every logged request got HTTP 200.' },
+  { name: 'Interface down', id: 'a65f1b1669ad', cause: 'leaf2', effect: 'spine2', bad: [['spine2', 'leaf2']], cut: true, route: request('spine1', 'spine1', 'spine1'), status: 'HTTP 200',
+    what: 'eth2 on leaf2 is shut down, so leaf2 cannot be reached through spine2. The path through spine1 still carries the request.',
+    symptom: 'leaf2 lost its BFD session to spine2 after 968 ms.', traffic: 'Not stopped. All 22 logged requests got HTTP 200.' },
+  { name: 'Wrong remote AS', id: '4a4ba40dd6e2', cause: 'leaf1', effect: 'spine1', bad: [['spine1', 'leaf1']], pill: { t: 'BGP Idle', at: ['spine1', 'leaf1'] }, route: request('spine2', 'spine2', 'spine1'), status: 'HTTP 200',
+    what: 'leaf1 now expects AS 65009 from spine1, whose AS is 65000. The link and BFD stay up, but the BGP session closes and its routes go away. The request reaches leaf1 through spine2.',
+    symptom: 'The BGP session from leaf1 to spine1 is Idle.', traffic: 'Not stopped. All 28 logged requests got HTTP 200.' },
+  { name: 'MTU 1400', id: 'bb196b4cf2fd', cause: 'leaf2', bad: [['spine1', 'leaf2'], ['spine2', 'leaf2']], pill: { t: 'MTU 1400', at: ['leaf2', 'leaf2'] }, route: usual, status: 'HTTP 200',
+    probe: { path: ['api1', 'leaf2'], stop: true },
+    what: 'Both uplinks of leaf2 go from MTU 9500 to 1400. The packets of the request are small enough to pass. A large test ping from api1 to web1, which may not be fragmented, stops at leaf2.',
+    symptom: 'The ping with 1373 data bytes fails with "Message too large". With 1372 it passes.', traffic: 'Not stopped. All 24 logged requests got HTTP 200.' },
+  { name: 'Firewall drop', id: 'e163d20b70ad', cause: 'db1', effect: 'api1', bad: [['leaf3', 'db1']], pill: { t: 'drop tcp/5432', at: ['leaf3', 'db1'] }, route: usual, stop: 'db1', status: 'HTTP 000',
+    what: 'A new first rule on db1 drops tcp/5432 before the rule that lets api1 in. The request still reaches web1 and api1, but api1 gets no answer from the database.',
+    symptom: 'The connection from api1 to port 5432 on db1 times out.', traffic: 'Stopped. Three requests got no answer within 3 seconds (logged as HTTP 000). The ones before and after got HTTP 200.' },
+  { name: 'NAT missing', id: 'c42d72d692e6', cause: 'edge1', effect: 'inet1', route: usual, status: 'HTTP 200',
+    probe: { path: ['api1', 'leaf2', 'spine2', 'edge1', 'inet1'], pill: { t: '10.10.20.11', at: ['edge1', 'inet1'] } },
+    what: 'The rule on edge1 that hides private source addresses is gone. The request from inet1 enters through a different NAT rule, which is still there. A test ping from api1 to inet1 now leaves with its private address.',
+    symptom: 'inet1 sees the source 10.10.20.11. Without the fault it sees 192.0.2.1.', traffic: 'Not stopped. All 24 logged requests got HTTP 200.' },
+];
+const table = [
+  ['Interface down', 'leaf1 eth1, spine1 eth1', 'leaf2 eth2', 'The leaf loses its BFD session to the spine', 'Keep working'],
+  ['Wrong BGP remote AS', 'leaf3 toward spine2', 'leaf1 toward spine1', 'The BGP session is not Established', 'Keep working'],
+  ['MTU 1400', 'both leaf1 uplinks', 'both leaf2 uplinks', 'A ping with 1373 data bytes that may not be fragmented fails, 1372 passes', 'Keep working'],
+  ['Firewall drop on tcp/5432', 'db1', 'none', 'api1 cannot connect to the database', 'Fail while the rule is there'],
+  ['NAT rule missing', 'edge1', 'none', 'inet1 sees the private source address', 'Keep working'],
+];
+const START = 1;
+
+// The same drawing in two layouts: badges sit beside the name (wide) or under it (phones).
+const layouts = [
+  { id: 'w', box: 'scroll-x v-wide', w: 1000, h: 400, bw: 206, sx: [330, 670], lx: [125, 375, 625, 875], ys: [56, 206, 340], bh: 64, under: false },
+  { id: 't', box: 'tall-box v-tall', w: 380, h: 438, bw: 86, sx: [118, 262], lx: [51, 144, 237, 329], ys: [62, 222, 376], bh: 84, under: true },
+].map((l) => {
+  const rows = [spines, routers, hosts].map((ns, r) => ns.map((n, i) => ({ ...n, r, x: (r ? l.lx : l.sx)[i], y: l.ys[r] })));
+  const at = Object.fromEntries(rows.flat().map((n) => [n.n, n]));
+  const top = (n: string) => at[n].y - l.bh / 2, bottom = (n: string) => at[n].y + l.bh / 2;
+  // From edge to edge of each pair of boxes; inside a box the line runs behind it.
+  const line = (names: string[], through = false) => {
+    const p = names.slice(1).flatMap((b, i) => { const a = names[i]; const down = at[a].r < at[b].r; return [[at[a].x, down ? bottom(a) : top(a)], [at[b].x, down ? top(b) : bottom(b)]]; });
+    if (through) p.push([at[names.at(-1)!].x, top(names.at(-1)!)]);
+    return 'M' + p.map((q) => q.join(' ')).join('L');
+  };
+  const mid = ([a, b]: [string, string]) => (a === b ? [at[a].x, top(a) - 30] : [(at[a].x + at[b].x) / 2, (bottom(a) + top(b)) / 2]);
+  return { ...l, rows, at, top, line, mid };
+});
+const X = 'l14 14m0-14l-14 14';
+---
+<div class="net" data-net data-nodes={JSON.stringify(cases.map(({ cause, effect }) => ({ cause, effect })))}>
+  <div class="ctl">
+    <div class="pick" role="group" aria-label="Fault to show">
+      {cases.map((c, k) => <button type="button" data-case={k} aria-pressed={k === START ? 'true' : 'false'}>{k ? `${k} · ${c.name}` : c.name}</button>)}
+    </div>
+    <div class="play"><button type="button" class="ghost" data-toggle>Pause</button><button type="button" class="go" data-replay-btn>Replay</button></div>
+  </div>
+
+  {layouts.map((l) => (
+    <div class={l.box}>
+      <svg class="broken" viewBox={`0 0 ${l.w} ${l.h}`} role="img" aria-labelledby={`nm-${l.id}`}>
+        <title id={`nm-${l.id}`}>Two spines connect to three leaves and one edge router. leaf1 has web1, leaf2 has api1, leaf3 has db1, and edge1 leads to inet1. Faults are injected on spine1, leaf1, leaf2, leaf3, edge1 and db1. The path of a request from inet1 is drawn for the selected fault, which is described below the drawing.</title>
+        {l.rows[0].map((s) => l.rows[1].map((r) => <path class="e" d={l.line([s.n, r.n])} />))}
+        {l.rows[1].map((r, i) => <path class="e acc" d={l.line([r.n, l.rows[2][i].n])} />)}
+        {cases.map((c, k) => (
+          <g class:list={['case', k === START && 'sel']} data-k={k}>
+            <path class="route off" data-r="0" pathLength="1" d={l.line(usual)} />
+            <path class="route" data-r="1" pathLength="1" d={l.line(c.route)} />
+            {c.probe && ['pr base', 'pr'].map((cls) => <path class={`route ${cls}`} data-r="2" d={l.line(c.probe!.path, c.probe!.stop)} />)}
+            {c.bad?.map((b) => <path class="badline bad" d={l.line(b)} />)}
+          </g>
+        ))}
+        <circle class="pkt off" data-pkt r="7" />
+        {l.rows.flat().map((n) => {
+          const marks = [...(n.dev ?? []).map((k) => ({ k, t: false })), ...(n.test ?? []).map((k) => ({ k, t: true }))].sort((a, b) => a.k - b.k);
+          const left = n.x - l.bw / 2;
+          return (
+            <g class:list={['n', n.c, n.n === cases[START].cause && 'cause', n.n === cases[START].effect && 'effect']} data-n={n.n}>
+              <rect x={left} y={n.y - l.bh / 2} width={l.bw} height={l.bh} rx="8" />
+              <text class="t" x={l.under ? n.x : left + 16} y={l.under ? n.y - 18 : n.y - 3} text-anchor={l.under ? 'middle' : 'start'}>{n.n}</text>
+              <text class="s" x={l.under ? n.x : left + 16} y={l.under ? n.y : n.y + 18} text-anchor={l.under ? 'middle' : 'start'}>{n.sub}</text>
+              {marks.map((m, i) => {
+                const bx = l.under ? n.x + (i - (marks.length - 1) / 2) * 25 : left + l.bw - 22 - (marks.length - 1 - i) * 28;
+                const by = l.under ? n.y + 22 : n.y;
+                return <g class:list={['b', m.t && 'test']}><circle cx={bx} cy={by} r="11" /><text x={bx} y={by + 4.5} text-anchor="middle">{m.k}</text></g>;
+              })}
+            </g>
+          );
+        })}
+        {cases.map((c, k) => {
+          const pill = (p: { t: string; at: [string, string] }, cls: string) => {
+            const [x, y] = l.mid(p.at), w = p.t.length * 7 + 14;
+            return <g class={`pill ${cls}`}><rect x={x - w / 2} y={y - 11} width={w} height="22" rx="11" /><text x={x} y={y + 4} text-anchor="middle">{p.t}</text></g>;
+          };
+          const [sx, sy] = l.under ? [l.at.inet1.x, l.at.inet1.y + 22] : [l.at.inet1.x + l.bw / 2 - 48, l.at.inet1.y];
+          const status = (t: string, cls: string) => <g class={`pill ${cls}`}><rect x={sx - 36} y={sy - 11} width="72" height="22" rx="11" /><text x={sx} y={sy + 4} text-anchor="middle">{t}</text></g>;
+          return (
+            <g class:list={['case', k === START && 'sel']} data-k={k}>
+              {c.cut && <path class="x bad" d={`M${l.mid(c.bad![0])[0] - 7} ${l.mid(c.bad![0])[1] - 7}${X}`} />}
+              {c.pill && pill(c.pill, 'bad')}
+              {c.stop && <path class="x st1" d={`M${l.at[c.stop].x - 7} ${l.top(c.stop) - 7}${X}`} />}
+              {c.probe?.stop && <path class="x st2" d={`M${l.at.leaf2.x - 7} ${l.top('leaf2') - 7}${X}`} />}
+              {c.probe?.pill && pill(c.probe.pill, 'st2')}
+              {status('HTTP 200', 'ok st0 off')}
+              {status(c.status, c.stop ? 'st1' : 'ok st1')}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  ))}
+  <p class="legend">
+    <span class="key"><i aria-hidden="true"></i>fault in the development set</span>
+    <span class="key"><i class="o" aria-hidden="true"></i>fault in the test set</span>
+    <span class="key"><i class="l" aria-hidden="true"></i>request from inet1</span>
+    <span class="key"><i class="l p" aria-hidden="true"></i>test ping</span>
+  </p>
+
+  <div class="info">
+    {cases.map((c, k) => (
+      <div class:list={['case', k === START && 'sel']} data-k={k}>
+        <p class="what"><strong>{c.name}.</strong> {c.what}</p>
+        <dl>
+          <div><dt class="label">Symptom</dt><dd>{c.symptom}</dd></div>
+          <div><dt class="label">Requests from inet1</dt><dd>{c.traffic}</dd></div>
+        </dl>
+        <p class="src">{c.id ? <>Incident <code>{c.id}</code>.</> : 'Six healthy incidents.'} Every line between routers carries eBGP and BFD. The evidence does not record which spine a request used; where both are possible, one is drawn.</p>
+      </div>
+    ))}
+  </div>
+
+  <table class="stack">
+    <thead><tr><th scope="col">Fault</th><th scope="col">Development set</th><th scope="col">Test set</th><th scope="col">Symptom that must be seen</th><th scope="col">Requests from inet1</th></tr></thead>
+    <tbody>
+      {table.map(([f, d, t, s, r], i) => (
+        <tr data-case={i + 1} class:list={[i + 1 === START && 'sel']}><th scope="row"><button type="button"><span class="fn">{i + 1}</span>{f}</button></th><td data-label="Development set">{d}</td><td data-label="Test set">{t}</td><td data-label="Symptom">{s}</td><td data-label="Requests">{r}</td></tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+<script>
+  import { player } from '../../scripts/player';
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-net]')) {
+    const all = <T extends Element>(s: string, from: ParentNode = root) => [...from.querySelectorAll<T>(s)];
+    const svgs = all<SVGSVGElement>('svg');
+    let k = '1';
+    // Steps: usual request, its answer, the fault, the request again, its answer, the test ping.
+    const durations = () => (k === '0' ? [0, 0, 0, 3200, 500, 0] : [2800, 700, 1200, 2800, 800, root.querySelector(`.case[data-k="${k}"] [data-r="2"]`) ? 1800 : 0]);
+    const frame = (i: number, t: number) => {
+      for (const svg of svgs) {
+        const on = (s: string, yes: boolean) => all(`.case.sel ${s}`, svg).forEach((el) => el.classList.toggle('off', !yes));
+        on('[data-r="0"]', i < 2);
+        on('.st0', i === 1);
+        on('.bad', i >= 2);
+        on('[data-r="1"]', i >= 3);
+        on('.st1', i >= 4);
+        on('[data-r="2"]', i >= 5);
+        on('.st2', i >= 6);
+        svg.classList.toggle('broken', i >= 2);
+        // The packet runs along the line that is being drawn. Only the visible drawing can be measured.
+        const r = i === 0 ? 0 : i === 3 ? 1 : i === 5 ? 2 : -1;
+        const pkt = svg.querySelector('[data-pkt]')!;
+        const moving = r >= 0 && t < 1 && svg.getClientRects().length > 0;
+        pkt.classList.toggle('off', !moving);
+        all<SVGPathElement>('.case.sel .route:not(.pr)', svg).forEach((p) => (p.style.strokeDashoffset = String(p.dataset.r === String(r) ? 1 - t : 0)));
+        if (moving) {
+          const p = svg.querySelector<SVGPathElement>(`.case.sel [data-r="${r}"]`)!;
+          const at = p.getPointAtLength(t * p.getTotalLength());
+          pkt.setAttribute('cx', String(at.x));
+          pkt.setAttribute('cy', String(at.y));
+        }
+      }
+    };
+    const select = (next: string) => {
+      k = next;
+      all<HTMLElement>('.case, tr[data-case]').forEach((el) => el.classList.toggle('sel', (el.dataset.k ?? el.dataset.case) === k));
+      all('.pick button').forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.case === k)));
+      const { cause = '', effect = '' } = JSON.parse(root.dataset.nodes!)[k];
+      all<SVGElement>('[data-n]').forEach((n) => { n.classList.toggle('cause', n.dataset.n === cause); n.classList.toggle('effect', n.dataset.n === effect); });
+    };
+    const p = player(root, durations, frame);
+    all<HTMLElement>('[data-case]').forEach((el) => el.addEventListener('click', () => {
+      select(el.dataset.case!);
+      p.play();
+      if (el.tagName === 'TR') root.scrollIntoView({ block: 'start' }); // the drawing is above the table
+    }));
+  }
+</script>
+
+<style>
+  .net { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); scroll-margin-top: var(--space-6); }
+  .ctl { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; }
+  .pick, .play { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  button { font-family: var(--font-label); font-size: var(--text-sm); cursor: pointer; }
+  .ctl button { padding: var(--space-2) var(--space-3); border: var(--stroke-hairline) solid var(--color-ink); border-radius: var(--radius-sm); background: transparent; color: var(--color-ink); }
+  @media (max-width: 47.99rem) { .ctl button { font-size: var(--text-xs); } }
+  .pick button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }
+  .ctl .go { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
+  .ctl .go:hover { background: var(--color-ink); border-color: var(--color-ink); }
+  .ghost { min-width: 4.5rem; }
+  .ctl .ghost:disabled { border-color: var(--color-rule); color: var(--color-graphite); cursor: default; }
+
+  .scroll-x { overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-paper-deep); }
+  svg { display: block; width: 100%; min-width: 42rem; height: auto; }
+  .tall-box svg { min-width: 0; }
+  .e { fill: none; stroke: var(--color-line); stroke-width: 1.5; }
+  .acc { stroke-dasharray: 4 4; }
+  .n rect { fill: var(--wash-blue); stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .sp rect { fill: var(--wash-sand); }
+  .edge rect { fill: var(--color-paper); }
+  .host rect { fill: var(--wash-sage); }
+  .cause rect { stroke: var(--color-accent); stroke-width: 4; }
+  .effect rect { stroke: var(--color-accent); stroke-width: 2; }
+  svg:not(.broken) .n:is(.cause, .effect) rect { stroke: var(--color-ink); stroke-width: var(--stroke-diagram); }
+  .t { font-family: var(--font-display); font-size: 18px; fill: var(--color-ink); }
+  .s { font-family: var(--font-label); font-size: 12.5px; fill: var(--color-graphite); }
+  .b circle { fill: var(--color-accent); stroke: var(--color-accent); stroke-width: 2; }
+  .b text { font-family: var(--font-label); font-size: 13px; font-weight: 600; fill: var(--color-on-accent); }
+  .b.test circle { fill: var(--color-paper); }
+  .b.test text { fill: var(--color-accent); }
+
+  .case:not(.sel) { display: none; }
+  .route { fill: none; stroke: var(--wash-blue-ink); stroke-width: 4; stroke-linejoin: round; stroke-dasharray: 1; }
+  .route.pr { stroke: var(--wash-peach-ink); stroke-width: 4; stroke-dasharray: 6 5; }
+  .route.base { stroke: var(--color-paper); stroke-width: 8; stroke-dasharray: none; }
+  .badline { fill: none; stroke: var(--color-accent); stroke-width: 2.5; stroke-dasharray: 7 5; }
+  .x { fill: none; stroke: var(--color-accent); stroke-width: 3.5; stroke-linecap: round; }
+  .pkt { fill: var(--color-accent); stroke: var(--color-paper); stroke-width: 2.5; }
+  .pill rect { fill: var(--color-paper); stroke: var(--color-accent); stroke-width: 1.5; }
+  .pill.ok rect { stroke: var(--wash-sage-ink); }
+  .pill text { font-family: var(--font-code); font-size: 11.5px; fill: var(--color-ink); }
+  .off { opacity: 0; }
+
+  .legend { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font-size: var(--text-xs); color: var(--color-graphite); }
+  .key { display: inline-flex; align-items: center; gap: var(--space-2); }
+  .key i { width: 0.9rem; height: 0.9rem; border-radius: 50%; border: 2px solid var(--color-accent); background: var(--color-accent); }
+  .key i.o { background: var(--color-paper); }
+  .key i.l { width: 1.6rem; height: 0; border: 0; border-top: 4px solid var(--wash-blue-ink); border-radius: 0; background: none; }
+  .key i.p { border-top: 3px dashed var(--wash-peach-ink); }
+
+  /* All cases share one cell, so the page does not jump when the fault changes. */
+  .info { display: grid; }
+  .info .case { grid-area: 1 / 1; display: grid; gap: var(--space-4); align-content: start; }
+  .info .case:not(.sel) { visibility: hidden; }
+  .what { margin: 0; max-width: 68ch; line-height: var(--leading-text); }
+  .what strong { font-weight: 500; color: var(--color-accent); }
+  dl { margin: 0; display: grid; gap: var(--space-4) var(--space-6); }
+  @media (min-width: 48rem) { dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  dt { color: var(--color-graphite); }
+  dd { margin: var(--space-1) 0 0; font-size: var(--text-sm); line-height: var(--leading-text); }
+  .src { margin: 0; font-size: var(--text-xs); color: var(--color-graphite); }
+  code { font-family: var(--font-code); font-size: 0.95em; }
+
+  table { width: 100%; margin-top: var(--space-5); border-collapse: collapse; font-size: var(--text-sm); }
+  th, td { padding: var(--space-3) var(--space-4) var(--space-3) 0; border-bottom: var(--stroke-hairline) solid var(--color-rule); text-align: left; }
+  thead th { font-family: var(--font-label); font-weight: 400; font-size: var(--text-xs); color: var(--color-graphite); }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover, tbody tr.sel { background: var(--color-paper-deep); }
+  tbody button { display: flex; padding: 0; border: 0; background: none; font-family: inherit; font-size: inherit; font-weight: 500; color: inherit; text-align: left; }
+  tbody tr:hover button { text-decoration: underline; text-decoration-color: var(--color-accent); }
+  .fn { margin-inline: var(--space-2) var(--space-3); color: var(--color-accent); }
+</style>
