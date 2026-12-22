@@ -11,6 +11,7 @@ import Base from '../../layouts/Base.astro';
 import NetworkMap from '../../components/dcrag/NetworkMap.astro';
 import RagPipeline from '../../components/dcrag/RagPipeline.astro';
 import RetrievalCompare from '../../components/dcrag/RetrievalCompare.astro';
+import Copy from '../../components/Copy.astro';
 import IncidentReplay from '../../components/dcrag/IncidentReplay.astro';
 
 const repo = 'https://github.com/atoummomen/dc-network-rag';
@@ -268,17 +269,23 @@ const limits = [
       <div class="band-body run">
         <figure class="code">
           <figcaption class="label">Without the lab: rebuild the diagnosis tables</figcaption>
-          <pre tabindex="0"><code>uv sync
-make replay</code></pre>
+          <Copy block label="commands to rebuild the diagnosis tables"><pre tabindex="0"><code>uv sync
+make replay</code></pre></Copy>
         </figure>
         <figure class="code">
-          <figcaption class="label">With the lab: deploy, check, inject one fault</figcaption>
-          <pre tabindex="0"><code>cp .env.example .env    # then set DB_PASSWORD
-make gen
+          <figcaption class="label">With the lab, first: create the settings file</figcaption>
+          <Copy block label="command to create the settings file"><pre tabindex="0"><code>cp .env.example .env    # then set DB_PASSWORD</code></pre></Copy>
+        </figure>
+        <figure class="code">
+          <figcaption class="label">Then deploy, check, inject one fault</figcaption>
+          <Copy block label="commands to deploy, check and inject one fault"><pre tabindex="0"><code>make gen
 make up                 # deploys with sudo
 make verify
-make s01                # shut down leaf1 eth1
-make down</code></pre>
+make s01                # shut down leaf1 eth1</code></pre></Copy>
+        </figure>
+        <figure class="code">
+          <figcaption class="label">Remove the lab</figcaption>
+          <Copy block label="command to remove the lab"><pre tabindex="0"><code>make down</code></pre></Copy>
         </figure>
         <p class="note">
           The replay needs uv, make, git and jq. The lab also needs Containerlab, Docker and sudo for the deploy.

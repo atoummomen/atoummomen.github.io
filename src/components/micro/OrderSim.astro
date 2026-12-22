@@ -7,6 +7,7 @@
   behind --network-alias inventory; Docker DNS returns both, and which one serves a request
   is not deterministic, so the simulation picks at random. It is an illustration, not a run.
 */
+import Copy from '../Copy.astro';
 ---
 <div class="sim" data-sim data-mode="core">
   <div class="ctl">
@@ -14,10 +15,10 @@
       <button type="button" data-mode-btn="core" aria-pressed="true">Core stack</button>
       <button type="button" data-mode-btn="replicated" aria-pressed="false">Replicated inventory</button>
     </div>
-    <button type="button" class="go" data-order>curl -X POST localhost:8080/order</button>
+    <Copy label="command to send an order"><button type="button" class="go" data-order>curl -X POST localhost:8080/order</button></Copy>
     <button type="button" class="ghost" data-reset>POST /reset</button>
   </div>
-  <p class="cmd"><code data-script>./scripts/run-core-stack.sh</code></p>
+  <div class="cmd"><Copy label="command to start this stack"><code data-script>./scripts/run-core-stack.sh</code></Copy></div>
 
   <div class="scroll-x v-wide">
     <svg viewBox="0 0 1000 360" role="img" aria-labelledby="ms-t">

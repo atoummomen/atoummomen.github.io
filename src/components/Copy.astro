@@ -1,0 +1,68 @@
+---
+/*
+  Text with a copy button next to it: <Copy label="email address">…</Copy>, or with
+  `block` around a dark <pre> of commands. The button copies what the slot shows at that
+  moment, so components that swap the text need no extra wiring.
+  Commands are copied without prompts and # comments, which zsh does not accept in an
+  interactive shell. If the slot holds more than the text to copy, data-copy-text marks it.
+  Only for text a visitor would paste elsewhere, not for output, config excerpts or code.
+*/
+interface Props { label: string; block?: boolean }
+const { label, block = false } = Astro.props;
+---
+<div class:list={['copy', block && 'block']} data-copy>
+  <div class="src" data-copy-src><slot /></div>
+  <button type="button" aria-label={`Copy ${label}`}>
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path class="i-copy" d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3" />
+      <path class="i-ok" d="M3 8.5l3.5 3.5L13 4.5" />
+      <path class="i-bad" d="M4 4l8 8M12 4l-8 8" />
+    </svg>
+    <span class="word" aria-hidden="true" data-word></span>
+  </button>
+  <span class="sr" role="status" data-status></span>
+</div>
+
+<script>
+  // shortcut: a # after a space inside quotes would also be cut; no command on the site has one.
+  const commands = (text: string) =>
+    text.split('\n').map((l) => l.replace(/^\s*\$ /, '').replace(/(^|\s)#.*$/, '').trimEnd()).filter(Boolean).join('\n').trim();
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-copy]')) {
+    const word = root.querySelector('[data-word]')!, status = root.querySelector('[data-status]')!;
+    let timer = 0;
+    const say = (state: string, short: string, long: string) => { root.dataset.state = state; word.textContent = short; status.textContent = long; };
+    root.querySelector(':scope > button')!.addEventListener('click', async () => {
+      clearTimeout(timer);
+      say('', '', ''); // emptied first, so a second copy is announced again
+      try {
+        const src = root.querySelector('[data-copy-src]')!;
+        await navigator.clipboard.writeText(commands((src.querySelector('[data-copy-text]') ?? src).textContent!));
+        say('ok', 'Copied', 'Copied');
+      } catch {
+        say('bad', 'Failed', 'Copying failed. Select the text and copy it by hand.');
+      }
+      timer = window.setTimeout(() => say('', '', ''), 2000);
+    });
+  }
+</script>
+
+<style>
+  .copy { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; }
+  .src { min-width: 0; }
+  /* The button has its own column, so it never covers the text, and long lines scroll beside it. */
+  .block { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0; background: var(--color-ink); border-radius: var(--radius-sm); }
+  button { flex: none; display: grid; place-content: center; justify-items: center; gap: 2px; width: 3.25rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-accent); cursor: pointer; touch-action: manipulation; }
+  button[hidden] { display: none; }
+  button:hover { background: var(--color-paper-deep); }
+  .block button { color: var(--color-paper); }
+  .block button:hover { background: var(--color-graphite); }
+  .block button:focus-visible { outline-color: var(--color-paper); outline-offset: -3px; }
+  svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .word { font-family: var(--font-label); font-size: var(--text-xs); line-height: 1; }
+  .word:empty, .i-ok, .i-bad { display: none; }
+  [data-state="ok"] .i-ok, [data-state="bad"] .i-bad { display: inline; }
+  :is([data-state="ok"], [data-state="bad"]) .i-copy { display: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (scripting: none) { button { display: none; } }
+</style>

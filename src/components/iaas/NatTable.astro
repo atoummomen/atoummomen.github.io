@@ -5,11 +5,12 @@
   Add or remove the floating IP and watch the rules, the addresses on qg-tap and the
   fate of traffic from the VM change. Shows why the per-VM SNAT is inserted at position 1.
 */
+import Copy from '../Copy.astro';
 ---
 <div class="nat" data-nat data-on="false">
   <div class="ctl">
-    <button type="button" class="act" data-add>./add-floating.sh 192.168.0.223 192.168.96.21 qr-vnet qg-tap</button>
-    <button type="button" class="act ghost" data-del>./del-floating.sh 192.168.0.223 192.168.96.21 qr-vnet qg-tap</button>
+    <Copy label="command to add the floating IP"><button type="button" class="act" data-add>./add-floating.sh 192.168.0.223 192.168.96.21 qr-vnet qg-tap</button></Copy>
+    <Copy label="command to remove the floating IP"><button type="button" class="act ghost" data-del>./del-floating.sh 192.168.0.223 192.168.96.21 qr-vnet qg-tap</button></Copy>
   </div>
 
   <div class="grid">

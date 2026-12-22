@@ -32,18 +32,18 @@ const languages = [
 ];
 const areas = [
   { t: 'Networking', c: 'blue', d: 'Linux datacenter networking: the kernel datapath, overlays and virtual switching.',
-    ev: [['XDP/eBPF VLAN filter', '/projects/xdp-vlan-policy-filter'], ['Manual IaaS', '/projects/manual-iaas-infrastructure']] },
+    ev: [['Data center network RAG', '/projects/dc-network-rag'], ['XDP/eBPF VLAN filter', '/projects/xdp-vlan-policy-filter'], ['Manual IaaS', '/projects/manual-iaas-infrastructure']] },
   { t: 'Systems', c: 'sand', d: 'How containers and virtual machines are really made, from namespaces to block storage.',
     ev: [['Container runtime', '/projects/kernel-level-container-runtime'], ['OverlayFS', '/projects/manual-overlayfs-union-filesystem'], ['Microservices', '/projects/containerized-microservices']] },
   { t: 'AI', c: 'peach', d: 'Agents that operate networks, and the tools and limits that keep them useful and safe.',
-    ev: [['Thesis', '#research'], ['NetDoctor-MCP', '/projects/netdoctor-mcp']] },
+    ev: [['Thesis', '#research'], ['Data center network RAG', '/projects/dc-network-rag'], ['NetDoctor-MCP', '/projects/netdoctor-mcp']] },
   { t: 'Security and research', c: 'sage', d: 'Policy at the fast path, safe defaults, and evaluating what automation breaks.',
     ev: [['Thesis', '#research'], ['Co-authored paper', '#research']] },
 ];
 const toolbox = [
-  ['Linux networking', ['eBPF/XDP', 'Open vSwitch', 'OpenFlow', 'VXLAN', 'VLAN', 'network namespaces', 'Linux bridge', 'iptables / NAT', 'iproute2']],
+  ['Linux networking', ['eBPF/XDP', 'Open vSwitch', 'OpenFlow', 'VXLAN', 'VLAN', 'network namespaces', 'Linux bridge', 'iptables / NAT', 'nftables', 'iproute2', 'FRR', 'BGP', 'BFD']],
   ['Virtualization and containers', ['QEMU/KVM', 'libvirt', 'unshare', 'pivot_root', 'OverlayFS', 'LVM', 'iSCSI', 'Docker', 'Docker networking', 'Containerlab']],
-  ['Programming and automation', ['C', 'Python', 'Flask', 'Bash', 'MCP', 'pytest', 'bpftool', 'dnsmasq', 'Postman']],
+  ['Programming and automation', ['C', 'Python', 'Flask', 'FastAPI', 'Bash', 'MCP', 'RAG', 'BM25', 'Qdrant', 'pytest', 'bpftool', 'dnsmasq', 'Postman']],
 ];
 ---
 <section class="about" id="about" aria-labelledby="about-title">

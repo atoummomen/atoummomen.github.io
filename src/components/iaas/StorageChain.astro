@@ -3,6 +3,8 @@
   Persistent block storage, end to end, from persistent-storage/{lvm,iscsi,vm-integration}
   and the -lv domain XMLs. Real names throughout; LUN numbering from the iSCSI README.
 */
+import Copy from '../Copy.astro';
+
 const luns = [
   [1, 'tc1red-lvm', 'tc1red-lv', 'compute1'], [2, 'tc1blue-lvm', 'tc1blue-lv', 'compute1'], [3, 'tc1green-lvm', 'tc1green-lv', 'compute1'],
   [4, 'tc2red-lvm', 'tc2red-lv', 'compute2'], [5, 'tc2blue-lvm', 'tc2blue-lv', 'compute2'],
@@ -11,7 +13,7 @@ const luns = [
 const steps = [
   { side: 'netnode', t: 'Physical disk → PV → VG', c: 'pvcreate /dev/sdb\nvgcreate cinder-volumes /dev/sdb', n: 'once per lab' },
   { side: 'netnode', t: 'One logical volume per VM', c: 'lvcreate --name tc1blue-lvm --size 2G cinder-volumes\nqemu-img convert alpine.img alpine.raw\ndd if=alpine.raw of=/dev/cinder-volumes/tc1blue-lvm', n: 'a raw OS image is written straight into the LV' },
-  { side: 'netnode', t: 'iSCSI target, one LUN per LV', c: 'tgtadm --lld iscsi --mode target --op new --tid=1 \\\n  --targetname iqn.2009-02.com.example:for.all\ntgtadm --lld iscsi --mode target --op bind --tid 1 -I ALL\ntgtadm … --mode logicalunit --op new --tid 1 --lun 1 \\\n  -b /dev/cinder-volumes/tc1red-lvm', n: 'portal 192.168.56.100:3260 on the underlay' },
+  { side: 'netnode', t: 'iSCSI target, one LUN per LV', c: 'tgtadm --lld iscsi --mode target --op new --tid=1 \\\n  --targetname iqn.2009-02.com.example:for.all\ntgtadm --lld iscsi --mode target --op bind --tid 1 -I ALL\ntgtadm --lld iscsi --mode logicalunit --op new --tid 1 \\\n  --lun 1 -b /dev/cinder-volumes/tc1red-lvm', n: 'portal 192.168.56.100:3260 on the underlay' },
   { side: 'compute', t: 'Initiator: discover and log in', c: 'iscsiadm -m discovery -t st -p 192.168.56.100\niscsiadm --mode node --targetname "iqn.2009-02.com.example:for.all" \\\n  --portal 192.168.56.100 --login', n: 'LUNs appear under /dev/disk/by-path/' },
   { side: 'compute', t: 'libvirt boots from the block device', c: "<disk type='block' device='disk'>\n  <driver name='qemu' type='raw' cache='none' io='native'/>\n  <source dev='/dev/disk/by-path/ip-192.168.56.100:3260-\n    iscsi-iqn.2009-02.com.example:for.all-lun-1'/>\n  <target dev='vda' bus='virtio'/>\n</disk>", n: 'no image file on the compute node' },
 ];
@@ -24,7 +26,7 @@ const steps = [
         <div class="body">
           <p class="label">{s.side === 'netnode' ? 'netnode · storage target' : 'compute node · initiator'}</p>
           <h3>{s.t}</h3>
-          <pre><code>{s.c}</code></pre>
+          {s.c.startsWith('<') ? <pre><code>{s.c}</code></pre> : <Copy block label={`commands for step ${i + 1}: ${s.t}`}><pre><code>{s.c}</code></pre></Copy>}
           <p class="n">{s.n}</p>
         </div>
       </li>

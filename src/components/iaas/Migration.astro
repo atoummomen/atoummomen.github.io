@@ -5,9 +5,13 @@
   the underlay. Offline + LUN has no procedure file of its own; it follows from the
   storage model stated in the module README (no disk copy for persistent storage).
 */
+import Copy from '../Copy.astro';
+
+// cmd2 runs on compute2, so it is a block of its own.
 const cases = {
   'off-local': { label: 'Offline · local image', vm: 'tc1red', moves: ['xml', 'disk'], running: false,
-    cmd: 'virsh dumpxml tc1red > tc1red.xml\nscp tc1red.xml 192.168.56.102:~\nscp images/tc1red.img 192.168.56.102:~/images/\n# on compute2\nvirsh define tc1red.xml\nvirsh start tc1red',
+    cmd: '# on compute1\nvirsh dumpxml tc1red > tc1red.xml\nscp tc1red.xml 192.168.56.102:~\nscp images/tc1red.img 192.168.56.102:~/images/',
+    cmd2: '# on compute2\nvirsh define tc1red.xml\nvirsh start tc1red',
     note: 'The VM is stopped. Both its definition and its disk image are copied, because the disk lives only on compute1.' },
   'off-lun': { label: 'Offline · iSCSI LUN', vm: 'tc1red-lv', moves: ['xml'], running: false, cmd: '',
     note: 'The VM is stopped and only its definition needs to move: compute2 logs in to the same LUN on netnode. No disk copy.' },
@@ -83,14 +87,15 @@ const cases = {
 
   <div class="detail">
     <p class="note" data-note aria-live="polite"></p>
-    <pre data-pre><code data-cmd></code></pre>
+    <div data-pre><Copy block label="migration commands"><pre><code data-cmd></code></pre></Copy></div>
+    <div data-pre2><Copy block label="commands for compute2"><pre><code data-cmd2></code></pre></Copy></div>
   </div>
   <script type="application/json" data-cases set:html={JSON.stringify(cases)} />
 </div>
 
 <script>
   for (const root of document.querySelectorAll<HTMLElement>('[data-mig]')) {
-    const cases = JSON.parse(root.querySelector('[data-cases]')!.textContent!) as Record<string, { vm: string; moves: string[]; running: boolean; cmd: string; note: string }>;
+    const cases = JSON.parse(root.querySelector('[data-cases]')!.textContent!) as Record<string, { vm: string; moves: string[]; running: boolean; cmd: string; cmd2?: string; note: string }>;
     const show = (k: string) => {
       const c = cases[k];
       root.dataset.case = k;
@@ -104,7 +109,9 @@ const cases = {
       set('[data-run2]', c.running ? 'running' : 'defined, then started');
       root.querySelector('[data-note]')!.textContent = c.note;
       root.querySelector('[data-cmd]')!.textContent = c.cmd;
+      root.querySelector('[data-cmd2]')!.textContent = c.cmd2 ?? '';
       (root.querySelector('[data-pre]') as HTMLElement).hidden = !c.cmd;
+      (root.querySelector('[data-pre2]') as HTMLElement).hidden = !c.cmd2;
     };
     root.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((b) => b.addEventListener('click', () => show(b.dataset.pick!)));
     show(root.dataset.case!);

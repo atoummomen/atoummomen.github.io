@@ -7,6 +7,7 @@
   presents them as checks, not as results.
 */
 import Base from '../../layouts/Base.astro';
+import Copy from '../../components/Copy.astro';
 import EngineStepper from '../../components/runtime/EngineStepper.astro';
 import PacketOut from '../../components/runtime/PacketOut.astro';
 
@@ -30,7 +31,7 @@ const decisions = [
 const checks = [
   ['Isolation', ['ps aux: the process appears as PID 1', 'hostname: container1, without changing the host', 'mount | grep proc: the container\'s own /proc']],
   ['Connectivity', ['ping 10.10.0.1: the bridge gateway answers', 'ping 8.8.8.8: routing and NAT work', 'curl https://example.com: a real HTTPS request goes out']],
-  ['Clean exit', ['ip link, bridge link: no leaked veth interfaces', 'lsns: no orphan PID or NET namespaces', 'mount | grep rootfs: no residual mounts']],
+  ['Clean exit', ['ip link; bridge link: no leaked veth interfaces', 'lsns: no orphan PID or NET namespaces', 'mount | grep rootfs: no residual mounts']],
   ['Reproducibility', ['Start, run, exit, clean up, start again, with no manual repair in between.']],
 ] as const;
 ---
@@ -108,7 +109,7 @@ const checks = [
           {checks.map(([group, items]) => (
             <div class="check">
               <h3 class="label">{group}</h3>
-              <ul>{items.map((c) => { const [cmd, ...rest] = c.split(': '); return <li>{rest.length ? <><code>{cmd}</code><span>{rest.join(': ')}</span></> : <span>{cmd}</span>}</li>; })}</ul>
+              <ul>{items.map((c) => { const [cmd, ...rest] = c.split(': '); return <li>{rest.length ? <><Copy label={`command: ${cmd}`}><code>{cmd}</code></Copy><span>{rest.join(': ')}</span></> : <span>{cmd}</span>}</li>; })}</ul>
             </div>
           ))}
         </div>

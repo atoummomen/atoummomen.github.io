@@ -5,6 +5,7 @@
   a delete leaves a whiteout in upperdir; new files exist only in upperdir.
   /etc/hostname is an example file; hello-from-container1.txt is the lab's own test file.
 */
+import Copy from '../Copy.astro';
 const ops = [
   { k: 'read', cmd: 'cat /etc/hostname', text: 'Not in upperdir, so OverlayFS serves the file straight from the shared lowerdir. Nothing is copied.' },
   { k: 'edit', cmd: 'echo container1 > /etc/hostname', text: 'Copy-up: the file is first copied into upperdir, then changed there. merged now shows the upper copy; lowerdir is untouched.' },
@@ -14,7 +15,7 @@ const ops = [
 ---
 <div class="cow" data-cow data-state="clean">
   <div class="ops" role="group" aria-label="Operation inside container1">
-    {ops.map((o) => <button type="button" data-op={o.k}><code>{o.cmd}</code></button>)}
+    {ops.map((o) => <Copy label={`command: ${o.cmd}`}><button type="button" data-op={o.k}><code>{o.cmd}</code></button></Copy>)}
     <button type="button" class="reset" data-reset>Reset</button>
   </div>
   <p class="text" data-text aria-live="polite">Run a command inside container1 and watch where it lands.</p>

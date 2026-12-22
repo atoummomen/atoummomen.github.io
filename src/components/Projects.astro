@@ -3,8 +3,6 @@
   Home page Projects section: one full-width row per project, in site order,
   each with its case study link, a prominent GitHub link and a small drawing
   of the project's core idea (same pastel-and-ink language as the case studies).
-  The fabric drawing plays once when it scrolls into view and is also shown on phones;
-  its resting state (no script, reduced motion) is the finished picture.
   Summaries restate facts from each project page; no new claims.
 */
 const projects = [
@@ -52,18 +50,17 @@ const projects = [
               <a class="gh" href={p.repo}>GitHub <span aria-hidden="true">↗</span></a>
             </p>
           </div>
-          <a class:list={['art', p.kind === 'fabric' && 'anim']} href={p.href} tabindex="-1" aria-hidden="true">
+          <a class="art" href={p.href} tabindex="-1" aria-hidden="true">
             <svg viewBox="0 0 240 150">
               {p.kind === 'fabric' && <>
-                {[50, 112].map((x) => [28, 81, 134].map((x2) => <path class={x === 112 && x2 === 81 ? 'w f-up' : 'w'} d={`M${x} 32L${x2} 72`} />))}
-                <path class="f-cut" d="M112 32L81 72" />
+                {[50, 112].map((x) => [28, 81, 134].map((x2) => <path class={x === 112 && x2 === 81 ? 'cut' : 'w'} d={`M${x} 32L${x2} 72`} />))}
                 {[50, 112].map((x) => <rect class="node nn" x={x - 18} y="14" width="36" height="18" rx="4" />)}
                 {[28, 81, 134].map((x) => <rect class="br" x={x - 18} y="72" width="36" height="18" rx="4" />)}
-                <path class="x f-x" d="M90.5 46l12 12m0-12l-12 12" />
-                {[[-95, 57], [-64, -23], [-95, 13]].map(([dx, dy], i) => (
-                  <g class="f-doc" style={`--dx:${dx}px;--dy:${dy}px;--i:${i}`}><rect class={i ? 'node' : 'node f-hit'} x="176" y={14 + i * 26} width="50" height="20" rx="3" /><path class="w" d={`M183 ${21 + i * 26}H218M183 ${27 + i * 26}H206`} /></g>
+                <path class="x" d="M90.5 46l12 12m0-12l-12 12" />
+                {[0, 1, 2].map((i) => (
+                  <g><rect class={i ? 'node' : 'node hit'} x="176" y={14 + i * 26} width="50" height="20" rx="3" /><path class="w" d={`M183 ${21 + i * 26}H218M183 ${27 + i * 26}H206`} /></g>
                 ))}
-                <g class="f-dx"><rect class="srv" x="10" y="108" width="216" height="28" rx="5" /><text class="t" x="118" y="126" text-anchor="middle">link_failure: leaf2 eth2</text></g>
+                <rect class="srv" x="10" y="108" width="216" height="28" rx="5" /><text class="t" x="118" y="126" text-anchor="middle">link_failure: leaf2 eth2</text>
               </>}
               {p.kind === 'xdp' && <>
                 <path class="w" d="M10 75H230" />
@@ -120,14 +117,6 @@ const projects = [
   </div>
 </section>
 
-<script>
-  // Hold the fabric drawing at its first frame, then play it once when it comes into view.
-  const art = document.querySelector<HTMLElement>('.anim')!;
-  art.classList.add('armed');
-  const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); art.classList.add('play'); } }, { threshold: 0.6 });
-  io.observe(art);
-</script>
-
 <style>
   .projects { padding-block: var(--space-9); border-top: var(--stroke-hairline) solid var(--color-rule); }
   .head { display: grid; gap: var(--space-3); max-width: 46rem; margin-bottom: var(--space-7); }
@@ -168,7 +157,6 @@ const projects = [
     .art { display: block; padding: var(--space-3); background: var(--color-paper-deep); border-radius: var(--radius-sm); transition: background var(--duration-fast) var(--ease-out); }
     .row:hover .art { background: var(--color-paper); outline: var(--stroke-hairline) solid var(--color-rule); }
   }
-  @media (max-width: 55.99rem) { .anim { display: block; grid-column: 2; max-width: 24rem; padding: var(--space-3); background: var(--color-paper-deep); border-radius: var(--radius-sm); } }
   svg { display: block; width: 100%; height: auto; }
   .w { fill: none; stroke: var(--color-line); stroke-width: 1.5; }
   .t { font-family: var(--font-code); font-size: 12px; fill: var(--color-ink); }
@@ -193,19 +181,6 @@ const projects = [
   .srv { fill: var(--wash-peach); stroke: var(--color-ink); stroke-width: 1.25; }
   .tool { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: 1.25; }
   .inv { fill: var(--wash-sage); stroke: var(--color-ink); stroke-width: 1.25; }
-
-  /* Fabric drawing: base styles are the finished picture, the animation only leads up to it. */
-  .f-up { opacity: 0; }
-  .f-cut { stroke: var(--color-accent); stroke-width: 1.5; stroke-dasharray: 4 4; }
-  .f-hit { stroke: var(--color-accent); stroke-width: 2; }
-  @media (prefers-reduced-motion: no-preference) {
-    .armed :is(.f-up, .f-cut, .f-x, .f-doc, .f-dx) { animation: f-in 400ms var(--ease-out) 1s both paused; }
-    .armed .f-up { animation-name: f-out; }
-    .armed .f-doc { animation-name: f-fly; animation-duration: 900ms; animation-delay: calc(2s + var(--i) * 300ms); }
-    .armed .f-dx { animation-delay: 3.8s; }
-    .play :is(.f-up, .f-cut, .f-x, .f-doc, .f-dx) { animation-play-state: running; }
-  }
-  @keyframes f-in { from { opacity: 0; } }
-  @keyframes f-out { from { opacity: 1; } }
-  @keyframes f-fly { from { opacity: 0; transform: translate(var(--dx), var(--dy)); } 30% { opacity: 1; } }
+  .cut { fill: none; stroke: var(--color-accent); stroke-width: 1.5; stroke-dasharray: 4 4; }
+  .hit { stroke: var(--color-accent); stroke-width: 2; }
 </style>

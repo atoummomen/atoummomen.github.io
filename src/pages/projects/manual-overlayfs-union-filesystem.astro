@@ -7,6 +7,7 @@
   are standard OverlayFS behaviour and are labelled as such.
 */
 import Base from '../../layouts/Base.astro';
+import Copy from '../../components/Copy.astro';
 import CowExplorer from '../../components/overlay/CowExplorer.astro';
 
 const repo = 'https://github.com/atoummomen/manual-overlayFS-union-filesystem';
@@ -213,7 +214,7 @@ const decisions = [
               <div class="s-body">
                 <p class="label">{s.where === 'host' ? 'on the host' : 'inside the container namespace'}</p>
                 <h3>{s.t}</h3>
-                <pre><code>{s.c}</code></pre>
+                <Copy block label={`commands for step ${i + 1}: ${s.t}`}><pre><code>{s.c}</code></pre></Copy>
                 <p class="s-note">{s.n}</p>
               </div>
             </li>

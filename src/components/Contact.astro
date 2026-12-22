@@ -4,10 +4,11 @@
   No phone number or address, by the owner's request. Opportunities are not
   limited geographically and no seniority label is used.
 */
+import Copy from './Copy.astro';
+
 const open = ['Network engineering', 'Network automation', 'Cloud infrastructure', 'Linux and networked systems', 'Network security', 'Agentic AI and trustworthy AI'];
 const kinds = ['Graduate engineering positions', 'Internships', 'Research opportunities', 'Funded PhD positions'];
 const links = [
-  { k: 'Email', v: 'atoummomen@gmail.com', href: 'mailto:atoummomen@gmail.com' },
   { k: 'LinkedIn', v: 'linkedin.com/in/momen-atoum', href: 'https://www.linkedin.com/in/momen-atoum' },
   { k: 'GitHub', v: 'github.com/atoummomen', href: 'https://github.com/atoummomen' },
 ];
@@ -29,12 +30,18 @@ const year = new Date().getFullYear();
       </div>
 
       <ul class="links">
+        <li class="mail">
+          <Copy label="email address">
+            <span class="label">Email</span>
+            <span class="v" data-copy-text>atoummomen@gmail.com</span>
+          </Copy>
+        </li>
         {links.map((l) => (
           <li>
-            <a href={l.href} rel={l.href.startsWith('http') ? 'me' : undefined}>
+            <a href={l.href} rel="me">
               <span class="label">{l.k}</span>
               <span class="v">{l.v}</span>
-              <span class="arrow" aria-hidden="true">{l.k === 'Email' ? '→' : '↗'}</span>
+              <span class="arrow" aria-hidden="true">↗</span>
             </a>
           </li>
         ))}
@@ -80,6 +87,13 @@ const year = new Date().getFullYear();
     transition: background var(--duration-fast) var(--ease-out), padding var(--duration-fast) var(--ease-out);
   }
   @media (min-width: 48rem) { .links a { grid-template-columns: 8rem minmax(0, 1fr) auto; grid-template-areas: "k v arrow"; } }
+  /* Not a link: the address is plain text. Same columns as the rows below, with the button in the arrow's place. */
+  .mail :global(.copy) { display: flex; padding: var(--space-5) var(--space-2); }
+  .mail :global(.src) { flex: 1; display: grid; gap: var(--space-1) var(--space-4); align-items: center; }
+  .mail :global(button) { margin: -0.5rem -1.22rem -0.5rem 0; } /* centres the icon under the arrows */
+  @media (min-width: 48rem) { .mail :global(.src) { grid-template-columns: 8rem minmax(0, 1fr); } }
+  .links .mail :is(.label, .v) { grid-area: auto; }
+  .mail .v { font-size: min(var(--text-role), 5.2vw); } /* one line at 320px */
   .links a:hover { background: var(--color-paper); padding-inline: var(--space-4); }
   .links .label { grid-area: k; color: var(--color-graphite); }
   .v { grid-area: v; font-family: var(--font-display); font-size: var(--text-role); overflow-wrap: anywhere; }

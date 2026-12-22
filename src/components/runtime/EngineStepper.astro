@@ -6,7 +6,10 @@
   scripts/lab-walkthrough.sh and docs/05-networking-and-nat.md (veth + br0, then
   forwarding + MASQUERADE). Each step lights its part of the drawing and updates
   what the process can see. Labels and addresses come from the repo's drawio.
+  Only host steps get a copy button: the engine steps are lines from inside the script.
 */
+import Copy from '../Copy.astro';
+
 const steps = [
   { t: 'Create namespaces', who: 'engine', cmd: 'unshare --fork --pid --net --mount --uts --ipc --mount-proc',
     note: 'Five namespaces at once: the process gets its own process tree, network stack, mount table, hostname and IPC objects.' },
@@ -20,9 +23,10 @@ const steps = [
     note: 'The UTS namespace lets the container rename itself without touching the host.' },
   { t: 'Hand over with exec', who: 'engine', cmd: 'exec "$@"',
     note: 'The target program replaces the engine and becomes PID 1. No extra parent remains, and the container lives exactly as long as the program.' },
-  { t: 'Wire the network', who: 'host', cmd: 'ip link add br0 type bridge\nip addr add 10.10.0.1/24 dev br0\nip link add veth-host type veth peer name veth-cont\nip link set veth-host master br0\nip link set veth-cont netns <container-pid>\n# inside the container\nip addr add 10.10.0.2/24 dev veth-cont\nip route add default via 10.10.0.1',
+  { t: 'Wire the network', who: 'host', cmd: '# replace CONTAINER_PID\nsudo ip link add br0 type bridge\nsudo ip addr add 10.10.0.1/24 dev br0\nsudo ip link set br0 up\nsudo ip link add veth-host type veth peer name veth-cont\nsudo ip link set veth-host master br0\nsudo ip link set veth-host up\nsudo ip link set veth-cont netns CONTAINER_PID',
+    cmd2: '# inside the container\nip link set lo up\nip link set veth-cont up\nip addr add 10.10.0.2/24 dev veth-cont\nip route add default via 10.10.0.1',
     note: 'A veth pair crosses the namespace boundary. Its host end joins br0, which becomes the container\'s gateway.' },
-  { t: 'Route and translate', who: 'host', cmd: 'sysctl -w net.ipv4.ip_forward=1\niptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE',
+  { t: 'Route and translate', who: 'host', cmd: 'sudo sysctl -w net.ipv4.ip_forward=1\nsudo iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE',
     note: 'The host forwards container traffic and rewrites its source to the host address on the way out of eth0.' },
 ];
 // What the process sees, row by row. Index = number of steps applied (0 = before unshare).
@@ -178,7 +182,8 @@ const rows = Object.entries(view).map(([k, vals]) => {
   <div class="detail">
     <div class="cmd-block">
       <p class="label" data-who>before the runtime runs</p>
-      <pre><code data-cmd># a normal process on ccompute1</code></pre>
+      <div data-one><Copy block label="commands for the host"><pre><code data-cmd># a normal process on ccompute1</code></pre></Copy></div>
+      <div data-two hidden><Copy block label="commands for the container"><pre><code data-cmd2></code></pre></Copy></div>
       <p class="note" data-note>Press "Next step" to build the container one kernel primitive at a time.</p>
     </div>
     <table class="sees">
@@ -197,7 +202,7 @@ const rows = Object.entries(view).map(([k, vals]) => {
 <script>
   for (const root of document.querySelectorAll<HTMLElement>('[data-stepper]')) {
     const { steps, rows } = JSON.parse(root.querySelector('[data-steps]')!.textContent!) as {
-      steps: { t: string; who: string; cmd: string; note: string }[];
+      steps: { t: string; who: string; cmd: string; cmd2?: string; note: string }[];
       rows: { k: string; out: { v: string; changed: boolean }[] }[];
     };
     const last = steps.length;
@@ -220,6 +225,9 @@ const rows = Object.entries(view).map(([k, vals]) => {
       const s = steps[n - 1];
       root.querySelector('[data-who]')!.textContent = s ? `Step ${String(n).padStart(2, '0')} · ${s.who === 'host' ? 'run on the host' : 'scripts/engine'}` : 'before the runtime runs';
       root.querySelector('[data-cmd]')!.textContent = s ? s.cmd : '# a normal process on ccompute1';
+      root.querySelector<HTMLButtonElement>('[data-one] button')!.hidden = s?.who !== 'host';
+      root.querySelector('[data-cmd2]')!.textContent = s?.cmd2 ?? '';
+      root.querySelector<HTMLElement>('[data-two]')!.hidden = !s?.cmd2;
       root.querySelector('[data-note]')!.textContent = s ? s.note : 'Press "Next step" to build the container one kernel primitive at a time.';
       // What the process sees.
       rows.forEach((r) => {
@@ -318,9 +326,11 @@ const rows = Object.entries(view).map(([k, vals]) => {
   .nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
   /* Command + what the process sees */
-  .detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  .detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); align-items: start; }
   @media (min-width: 48rem) { .detail { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
   .cmd-block .label { margin: 0 0 var(--space-3); color: var(--color-accent); }
+  [data-two] { margin-top: var(--space-3); }
+  [data-two] pre { min-height: 0 !important; }
   .cmd-block pre {
     margin: 0;
     min-height: 9.5rem;

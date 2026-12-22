@@ -6,6 +6,7 @@
   The README reports no field results, so the last section shows how to run it
   and how it is tested rather than claiming outcomes.
 */
+import Copy from '../../components/Copy.astro';
 import Base from '../../layouts/Base.astro';
 import ToolExplorer from '../../components/netdoctor/ToolExplorer.astro';
 import PrivacyGuard from '../../components/netdoctor/PrivacyGuard.astro';
@@ -92,14 +93,14 @@ const decisions = [
       <div class="band-body run">
         <figure class="code">
           <figcaption class="label">Install, then register with Claude Code</figcaption>
-          <pre><code>python3 -m venv .venv
+          <Copy block label="commands to install and register"><pre><code>python3 -m venv .venv
 .venv/bin/pip install -e .
-claude mcp add netdoctor -- /path/to/netdoctor-mcp/.venv/bin/python -m netdoctor.server</code></pre>
+claude mcp add netdoctor -- /path/to/netdoctor-mcp/.venv/bin/python -m netdoctor.server</code></pre></Copy>
         </figure>
         <figure class="code">
           <figcaption class="label">Tests</figcaption>
-          <pre><code>.venv/bin/pip install -e '.[test]'
-.venv/bin/python -m pytest</code></pre>
+          <Copy block label="commands to run the tests"><pre><code>.venv/bin/pip install -e '.[test]'
+.venv/bin/python -m pytest</code></pre></Copy>
         </figure>
         <p class="note">
           The suite uses fixtures for the network-facing commands and lookups, so it does not depend on
